@@ -25,20 +25,39 @@ build: ## Compila todos os pacotes
 	$(RUN) go build ./...
 
 .PHONY: test
-test: ## Roda os testes
-	$(RUN) go test ./...
+test: ## Roda os testes com detector de race e ordem aleatória
+	$(RUN) go test -race -shuffle=on ./...
+
+.PHONY: cover
+cover: ## Roda os testes e mostra a cobertura por função
+	$(RUN) sh -c 'go test -race -coverprofile=coverage.out ./... && go tool cover -func=coverage.out'
 
 .PHONY: fmt
 fmt: ## Formata o código
-	$(RUN) gofmt -l -w .
+	$(RUN) golangci-lint fmt
+
+.PHONY: fmt-check
+fmt-check: ## Falha se algum arquivo não estiver formatado
+	$(RUN) golangci-lint fmt --diff
 
 .PHONY: vet
 vet: ## Análise estática com go vet
 	$(RUN) go vet ./...
 
+.PHONY: lint
+lint: ## Roda o golangci-lint
+	$(RUN) golangci-lint run
+
+.PHONY: vuln
+vuln: ## Procura vulnerabilidades conhecidas nas dependências
+	$(RUN) govulncheck ./...
+
 .PHONY: tidy
 tidy: ## Ajusta go.mod e go.sum
 	$(RUN) go mod tidy
+
+.PHONY: check
+check: fmt-check vet lint test vuln ## Portão de qualidade: precisa passar antes de commit/PR
 
 .PHONY: clean
 clean: ## Remove containers e volumes de cache do ambiente

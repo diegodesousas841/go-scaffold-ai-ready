@@ -1,0 +1,19 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Constrói o ambiente de desenvolvimento
+        run: USER_UID=$(id -u) USER_GID=$(id -g) docker compose build dev
+
+      - name: make check
+        run: docker compose run --rm dev make check

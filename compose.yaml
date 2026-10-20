@@ -3,15 +3,18 @@ services:
     build:
       context: .
       dockerfile: .devcontainer/Dockerfile
+      args:
+        USER_UID: ${USER_UID:-1000}
+        USER_GID: ${USER_GID:-1000}
     working_dir: /workspace
     environment:
       DEV_CONTAINER: "1"
     volumes:
       - .:/workspace
       - go-mod-cache:/go/pkg/mod
-      - go-build-cache:/home/dev/.cache/go-build
+      - cache:/home/dev/.cache
     command: sleep infinity
 
 volumes:
   go-mod-cache:
-  go-build-cache:
+  cache:
