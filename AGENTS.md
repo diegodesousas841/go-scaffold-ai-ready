@@ -24,23 +24,42 @@ gh pr create --base main
 
 O ambiente é containerizado. Todo comando Go (build, test, run, go mod) roda dentro do container, nunca com o Go do host.
 
-- Versão do Go: **1.27.3**, definida em `.devcontainer/Dockerfile` e `go.mod`. Quando atualizar, mude os dois juntos.
+- Versão do Go: a imagem (`.devcontainer/Dockerfile`, atualizada pelo Dependabot) define o toolchain. A diretiva `go` do `go.mod` é a versão **mínima** suportada (hoje 1.27.3) e só sobe de propósito, nunca acima da imagem.
 - **VS Code:** "Dev Containers: Reopen in Container".
+
+### Ferramentas
+
+golangci-lint, govulncheck, gopls e dlv vêm instalados na imagem, com versões fixadas em `tools/go.mod` (módulo separado, para não misturar dependências com as do projeto). O gopls fica sozinho em `tools/gopls/go.mod`, porque exige uma versão exata de `golang.org/x/tools` que conflita com a do golangci-lint.
+
+- Nunca instale ferramentas no host nem com `go install` solto.
+- Para adicionar ou atualizar: `make shell`, depois `cd tools && go get -tool <pacote>@<versão>`, e então `make image`. Se a ferramenta conflitar com as outras, dê a ela um módulo próprio em `tools/<nome>/` e inclua no Dockerfile e no `.github/dependabot.yml`.
+- Regras de lint e formatação ficam em `.golangci.yml`.
 
 ### Comandos
 
 Use sempre os alvos do `Makefile`, nunca o comando equivalente direto. Eles funcionam no host (delegam ao container via `docker compose`) e dentro do container (rodam direto).
 
-| Comando      | O que faz                                        |
-|--------------|--------------------------------------------------|
-| `make help`  | Lista os comandos disponíveis                    |
-| `make image` | Constrói a imagem do ambiente                    |
-| `make shell` | Abre um shell no container (só no host)          |
-| `make build` | Compila todos os pacotes                         |
-| `make test`  | Roda os testes                                   |
-| `make fmt`   | Formata o código                                 |
-| `make vet`   | Análise estática com `go vet`                    |
-| `make tidy`  | Ajusta `go.mod` e `go.sum`                       |
-| `make clean` | Remove containers e volumes de cache (só no host)|
+| Comando          | O que faz                                              |
+|------------------|--------------------------------------------------------|
+| `make help`      | Lista os comandos disponíveis                          |
+| `make image`     | Constrói a imagem do ambiente                          |
+| `make shell`     | Abre um shell no container (só no host)                |
+| `make build`     | Compila todos os pacotes                               |
+| `make test`      | Roda os testes com `-race -shuffle=on`                 |
+| `make cover`     | Roda os testes e mostra a cobertura por função         |
+| `make fmt`       | Formata o código (gofumpt + goimports)                 |
+| `make fmt-check` | Falha se algum arquivo não estiver formatado           |
+| `make vet`       | Análise estática com `go vet`                          |
+| `make lint`      | Roda o golangci-lint                                   |
+| `make vuln`      | Procura vulnerabilidades conhecidas (govulncheck)      |
+| `make tidy`      | Ajusta `go.mod` e `go.sum`                             |
+| `make check`     | Portão de qualidade: fmt-check, vet, lint, test, vuln  |
+| `make clean`     | Remove containers e volumes de cache (só no host)      |
 
 Se precisar de um comando recorrente que não existe, adicione um alvo ao `Makefile` (com comentário `##`) e a esta tabela no mesmo PR.
+
+## Critério de pronto
+
+- `make check` precisa estar verde antes de qualquer commit ou PR. O CI roda o mesmo comando, na mesma imagem.
+- Não silencie o lint com `//nolint` sem dizer qual linter e por quê (`//nolint:gosec // motivo`). Corrija o código sempre que possível.
+- No Claude Code, um hook formata cada `.go` logo após a edição. Mesmo assim, `make check` é o que vale.
