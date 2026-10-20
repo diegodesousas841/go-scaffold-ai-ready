@@ -9,7 +9,8 @@ Regras válidas para qualquer pessoa ou agente que trabalhe neste repositório.
   - `feature/<descricao-curta>`: funcionalidade nova ou melhoria.
   - `bugfix/<descricao-curta>`: correção de defeito.
 - Use kebab-case na descrição, por exemplo `feature/health-endpoint`.
-- A integração acontece só por Pull Request direto para a `main`. Nunca faça commit ou push direto na `main`.
+- A integração acontece só por Pull Request para a `main`. Nunca faça commit ou push direto na `main`.
+- Exceção: numa stack (veja [Tarefas grandes: stacks](#tarefas-grandes-stacks)), só a primeira camada sai da `main`. Cada camada seguinte sai da anterior e tem o PR apontando para ela. Tudo chega à `main` pelo merge da stack.
 - Depois do merge, apague a branch.
 
 ```sh
@@ -19,6 +20,47 @@ git switch -c feature/minha-feature
 git push -u origin feature/minha-feature
 gh pr create --base main
 ```
+
+## Pull Requests pequenos
+
+Todo PR precisa poder ser revisado por uma pessoa de uma vez, sem pressa e sem perder o fio.
+
+- **Um propósito por PR.** Se a descrição precisa de "e também", são dois PRs.
+- **Tamanho:** mire em até ~400 linhas alteradas, sem contar arquivos gerados (`go.sum`, código gerado). Passou disso, divida, ou justifique na descrição por que não dá.
+- **Separe o mecânico do lógico.** Refatoração, renomeação, formatação em massa e atualização de dependências vão em PRs próprios, nunca misturados com mudança de comportamento.
+- **Tarefa grande vira stack.** Quando a tarefa não cabe num PR pequeno, quebre em passos menores e encadeie com uma stack do GitHub (próxima seção). Se for preciso entregar algo incompleto, deixe atrás de um ponto de entrada ainda não ligado, em vez de segurar um PR gigante.
+- **Antes de começar** uma tarefa grande, o agente propõe a divisão em camadas e espera concordância. Se perceber no meio do caminho que o PR está crescendo demais, para e propõe a divisão em vez de continuar.
+- **Descrição do PR:**
+  - o quê e por quê;
+  - como foi verificado;
+  - por onde começar a revisão, quando houver mais de um arquivo importante.
+- **Commits** devem contar a história: cada um com uma mudança coerente e mensagem clara. Nada de "wip" ou "fix" soltos no PR final.
+
+## Tarefas grandes: stacks
+
+Uma stack é uma cadeia de PRs pequenos e dependentes: cada camada é revisada sozinha, mas uma se apoia na outra. Use a extensão oficial [`gh stack`](https://docs.github.com/en/pull-requests/how-tos/stacked-pull-requests), que ainda está em preview.
+
+- **Cada camada segue as regras de PR pequeno:** um propósito, até ~400 linhas, `make check` verde *naquela camada*. A ordem vai da base para o topo, por exemplo modelo → repositório → handler.
+- **Nomes:** prefixo normal e um slug comum à tarefa, por exemplo `feature/auth-model`, `feature/auth-api`, `feature/auth-handler`.
+- **Merge:** sempre de baixo para cima, feito por uma pessoa (interface do GitHub ou `gh stack merge`). O agente nunca faz merge sem pedido explícito.
+- `git` e `gh` rodam no host, não no container. Em scripts e agentes, defina `GH_STACK_NO_UPDATE_NOTIFIER=1`.
+
+```sh
+gh extension install github/gh-stack          # uma vez por máquina
+git switch main && git pull
+gh stack init feature/auth-model              # 1ª camada, base main
+# ... commits ... make check
+gh stack add -Am "Repositório de usuários" feature/auth-api   # próxima camada, sobre a anterior
+# ... commits ... make check
+gh stack submit --auto --open                 # push + cria/atualiza os PRs encadeados
+gh stack view                                 # estado da stack
+```
+
+- **Ajuste pedido na revisão:** vá para a camada (`gh stack checkout <pr>` ou `gh stack down`/`up`), faça o commit, depois `gh stack rebase` para propagar às camadas de cima, e `gh stack push`.
+- **Depois de um merge:** `gh stack sync --prune` atualiza a `main`, rebaseia o que sobrou e apaga as branches mergeadas.
+- **Códigos de saída:**
+  - `3` é conflito de rebase: resolva, faça `git add` e rode `gh stack rebase --continue`.
+  - `9` significa que as stacks não estão habilitadas no repositório. Nesse caso, não improvise. Avise a pessoa e siga em sequência: abra a primeira camada contra a `main`, espere o merge e só então crie a próxima branch a partir da `main` atualizada.
 
 ## Ambiente de desenvolvimento
 

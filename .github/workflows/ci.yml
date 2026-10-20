@@ -1,8 +1,8 @@
 name: CI
 
 on:
+  # Sem filtro de base: PRs de camadas de uma stack apontam para a camada de baixo.
   pull_request:
-    branches: [main]
   push:
     branches: [main]
 
