@@ -20,6 +20,21 @@ git push -u origin feature/minha-feature
 gh pr create --base main
 ```
 
+## Pull Requests pequenos
+
+Todo PR precisa poder ser revisado por uma pessoa de uma vez, sem pressa e sem perder o fio.
+
+- **Um propósito por PR.** Se a descrição precisa de "e também", são dois PRs.
+- **Tamanho:** mire em até ~400 linhas alteradas, sem contar arquivos gerados (`go.sum`, código gerado). Passou disso, divida, ou justifique na descrição por que não dá.
+- **Separe o mecânico do lógico.** Refatoração, renomeação, formatação em massa e atualização de dependências vão em PRs próprios, nunca misturados com mudança de comportamento.
+- **Divida em sequência.** Como todo PR sai da `main`, quebre o trabalho em passos que funcionam sozinhos: abra o primeiro, espere o merge e só então crie a próxima branch a partir da `main` atualizada. Se for preciso entregar algo incompleto, deixe atrás de um ponto de entrada ainda não ligado, em vez de segurar um PR gigante.
+- **Antes de começar** uma tarefa grande, o agente propõe a divisão em PRs e espera concordância. Se perceber no meio do caminho que o PR está crescendo demais, para e propõe a divisão em vez de continuar.
+- **Descrição do PR:**
+  - o quê e por quê;
+  - como foi verificado;
+  - por onde começar a revisão, quando houver mais de um arquivo importante.
+- **Commits** devem contar a história: cada um com uma mudança coerente e mensagem clara. Nada de "wip" ou "fix" soltos no PR final.
+
 ## Ambiente de desenvolvimento
 
 O ambiente é containerizado. Todo comando Go (build, test, run, go mod) roda dentro do container, nunca com o Go do host.
