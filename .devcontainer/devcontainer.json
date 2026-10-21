@@ -6,7 +6,21 @@
   "remoteUser": "dev",
   "customizations": {
     "vscode": {
-      "extensions": ["golang.go"]
+      "extensions": ["golang.go"],
+      "settings": {
+        "go.toolsManagement.autoUpdate": false,
+        "go.toolsManagement.checkForUpdates": "off",
+        "go.alternateTools": {
+          "gopls": "/go/bin/gopls",
+          "dlv": "/go/bin/dlv"
+        },
+        "go.lintTool": "golangci-lint-v2",
+        "go.lintOnSave": "package",
+        "gopls": {
+          "formatting.gofumpt": true,
+          "formatting.local": "github.com/diegodesousas841/go-scaffold-ai-ready"
+        }
+      }
     }
   }
 }

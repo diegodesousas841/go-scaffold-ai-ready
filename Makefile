@@ -9,6 +9,16 @@ else
 RUN := docker compose --progress quiet run --rm dev
 endif
 
+# Em host Linux, o usuário do container recebe o mesmo UID/GID do host para que
+# os arquivos criados no bind mount tenham o dono certo. No Docker Desktop
+# (macOS/Windows) o compartilhamento de arquivos já resolve isso.
+ifneq ($(DEV_CONTAINER),1)
+ifeq ($(shell uname -s),Linux)
+export USER_UID ?= $(shell id -u)
+export USER_GID ?= $(shell id -g)
+endif
+endif
+
 .DEFAULT_GOAL := help
 
 .PHONY: help
@@ -34,6 +44,10 @@ shell: ## Abre um shell no container de desenvolvimento
 .PHONY: build
 build: ## Compila todos os pacotes
 	$(RUN) go build ./...
+
+.PHONY: run
+run: ## Executa a aplicação: make run ARGS="..."
+	$(RUN) go run ./cmd/app $(ARGS)
 
 .PHONY: test
 test: ## Roda os testes com detector de race e ordem aleatória
@@ -68,8 +82,8 @@ vuln: ## Procura vulnerabilidades conhecidas nas dependências
 	$(RUN) govulncheck ./...
 
 .PHONY: tidy
-tidy: ## Ajusta go.mod e go.sum
-	$(RUN) go mod tidy
+tidy: ## Ajusta go.mod e go.sum (projeto e tools/)
+	$(RUN) sh -c 'for m in go.mod $$(find tools -name go.mod); do (cd $$(dirname $$m) && go mod tidy) || exit 1; done'
 
 .PHONY: tools-update
 tools-update: ## Atualiza as ferramentas de tools/ para a versão mais recente
@@ -77,7 +91,12 @@ tools-update: ## Atualiza as ferramentas de tools/ para a versão mais recente
 	@echo "Ferramentas atualizadas. Rode 'make image' e 'make check'."
 
 .PHONY: check
-check: fmt-check vet lint test vuln ## Portão de qualidade: precisa passar antes de commit/PR
+check: ## Portão de qualidade: precisa passar antes de commit/PR
+ifeq ($(DEV_CONTAINER),1)
+	@$(MAKE) --no-print-directory fmt-check vet lint test vuln
+else
+	$(RUN) make check
+endif
 
 .PHONY: clean
 clean: ## Remove containers e volumes de cache do ambiente
