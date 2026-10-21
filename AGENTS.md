@@ -94,6 +94,7 @@ Use sempre os alvos do `Makefile`, nunca o comando equivalente direto. Eles func
 | `make down`               | Para o container (mantém os caches)                                     |
 | `make shell`              | Abre um shell no container (só no host)                                 |
 | `make build`              | Compila todos os pacotes                                                |
+| `make run`                | Executa a aplicação (`make run ARGS="..."`)                             |
 | `make test`               | Roda os testes com `-race -shuffle=on`                                  |
 | `make cover`              | Roda os testes e mostra a cobertura por função                          |
 | `make fmt`                | Formata o código (gofumpt + goimports)                                  |
@@ -102,7 +103,7 @@ Use sempre os alvos do `Makefile`, nunca o comando equivalente direto. Eles func
 | `make vet`                | Análise estática com `go vet`                                           |
 | `make lint`               | Roda o golangci-lint                                                    |
 | `make vuln`               | Procura vulnerabilidades conhecidas (govulncheck)                       |
-| `make tidy`               | Ajusta `go.mod` e `go.sum`                                              |
+| `make tidy`               | Ajusta `go.mod` e `go.sum` (projeto e `tools/`)                         |
 | `make tools-update`       | Atualiza as ferramentas de `tools/` para a mais recente                 |
 | `make check`              | Portão de qualidade: fmt-check, vet, lint, test, vuln                   |
 | `make clean`              | Remove containers e volumes de cache (só no host)                       |

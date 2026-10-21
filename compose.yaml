@@ -6,6 +6,8 @@ services:
       args:
         USER_UID: ${USER_UID:-1000}
         USER_GID: ${USER_GID:-1000}
+    # init: o `sleep infinity` responde ao SIGTERM e o container para na hora.
+    init: true
     working_dir: /workspace
     environment:
       DEV_CONTAINER: "1"
