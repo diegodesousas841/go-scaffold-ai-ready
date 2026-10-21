@@ -1,0 +1,76 @@
+# go-scaffold-ai-ready
+
+Template para começar projetos Go prontos para desenvolvimento com agentes de IA (Claude Code, Codex, Cursor) e com pessoas, seguindo as mesmas regras.
+
+## O que vem pronto
+
+- **Ambiente containerizado** com Go 1.27.3. Nada de Go no host: todo comando roda no container via `make`.
+- **Portão de qualidade único:** `make check` roda formatação, `go vet`, golangci-lint, testes com `-race` e govulncheck. É o mesmo comando no host, no container e no CI.
+- **Regras para agentes** em [`AGENTS.md`](AGENTS.md): fluxo de branches, PRs pequenos, stacks e critério de pronto. O `CLAUDE.md` importa o mesmo arquivo.
+- **Travas no Claude Code:**
+  - bloqueia commit e push na `main`;
+  - nega `go` no host;
+  - pede confirmação antes de qualquer merge;
+  - formata cada `.go` editado.
+- **CI no GitHub Actions** com cache da imagem. **Dependabot** para módulos Go, imagem Docker e Actions.
+- **VS Code Dev Container** usando as mesmas ferramentas da imagem: gopls, dlv e golangci-lint.
+
+## Pré-requisitos no host
+
+| Ferramenta | Para quê |
+|---|---|
+| Docker com Compose v2 (Docker Desktop ou Engine) | Ambiente de desenvolvimento |
+| `make` | Comandos do projeto |
+| `git` e [`gh`](https://cli.github.com/) | Branches, PRs |
+| [`gh stack`](https://docs.github.com/en/pull-requests/how-tos/stacked-pull-requests) (`gh extension install github/gh-stack`) | Tarefas grandes em stacks de PRs |
+| `jq` | Hooks do Claude Code |
+
+Go **não** precisa estar instalado no host.
+
+## Começando um projeto novo
+
+```sh
+gh repo create <org>/<projeto> --template diegodesousas841/go-scaffold-ai-ready --private --clone
+cd <projeto>
+make repo-setup                      # merge só por squash, apaga branch no merge
+git switch -c feature/bootstrap
+make rename MODULE=github.com/<org>/<projeto>
+make image
+make check
+git commit -am "chore: adapta o template ao projeto"
+git push -u origin feature/bootstrap && gh pr create --base main --fill
+```
+
+O `make rename` troca o caminho do módulo em todos os arquivos (`go.mod`, `tools/`, `.golangci.yml`, devcontainer, imports) e o nome do projeto no devcontainer e em `cmd/app`.
+
+## Dia a dia
+
+```sh
+make help     # todos os comandos
+make up       # opcional: deixa o container de pé (comandos mais rápidos)
+make test
+make check    # antes de commit/PR
+```
+
+No VS Code, use "Dev Containers: Reopen in Container".
+
+As regras de trabalho (branches, tamanho de PR, stacks, ferramentas e travas) estão no [`AGENTS.md`](AGENTS.md). Ele é a fonte da verdade para pessoas e agentes.
+
+## Estrutura
+
+```
+.claude/            settings e hooks do Claude Code (travas e formatação)
+.devcontainer/      Dockerfile do ambiente e configuração do VS Code
+.github/            CI, Dependabot e template de PR
+cmd/app/            ponto de entrada (placeholder)
+tools/              versões fixadas das ferramentas (golangci-lint, govulncheck, dlv; gopls em tools/gopls)
+AGENTS.md           regras para pessoas e agentes
+Makefile            todos os comandos
+compose.yaml        serviço `dev`
+```
+
+## Limitações conhecidas
+
+- **Proteção da `main`:** num repositório privado no plano gratuito, o GitHub não permite proteger a `main` nem exigir CI verde. As travas do Claude Code cobrem os agentes. Para pessoas, torne o repo público ou use GitHub Pro.
+- **Ferramentas de `tools/`:** o Dependabot não as atualiza ([dependabot-core#12050](https://github.com/dependabot/dependabot-core/issues/12050)). Use `make tools-update`.
+- **`gh stack`:** ainda está em preview. Se não estiver habilitado no repo, o `AGENTS.md` descreve o fluxo sequencial alternativo.
