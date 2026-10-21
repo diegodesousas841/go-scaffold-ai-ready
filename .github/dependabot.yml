@@ -1,7 +1,9 @@
 version: 2
 updates:
+  # tools/ fica de fora: o Dependabot não suporta a diretiva `tool` do Go
+  # (dependabot-core#12050). Use `make tools-update`.
   - package-ecosystem: gomod
-    directories: ["/", "/tools", "/tools/gopls"]
+    directory: /
     schedule:
       interval: weekly
     groups:

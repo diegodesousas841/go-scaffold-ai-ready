@@ -78,7 +78,8 @@ O ambiente é containerizado. Todo comando Go (build, test, run, go mod) roda de
 golangci-lint, govulncheck, gopls e dlv vêm instalados na imagem, com versões fixadas em `tools/go.mod` (módulo separado, para não misturar dependências com as do projeto). O gopls fica sozinho em `tools/gopls/go.mod`, porque exige uma versão exata de `golang.org/x/tools` que conflita com a do golangci-lint.
 
 - Nunca instale ferramentas no host nem com `go install` solto.
-- Para adicionar ou atualizar: `make shell`, depois `cd tools && go get -tool <pacote>@<versão>`, e então `make image`. Se a ferramenta conflitar com as outras, dê a ela um módulo próprio em `tools/<nome>/` e inclua no Dockerfile e no `.github/dependabot.yml`.
+- **Atualizar:** `make tools-update`, depois `make image` e `make check`, num PR próprio (`build: atualiza ferramentas`). O Dependabot **não** cobre isso, porque ainda não suporta a diretiva `tool` ([dependabot-core#12050](https://github.com/dependabot/dependabot-core/issues/12050)).
+- **Adicionar:** `make shell`, depois `cd tools && go get -tool <pacote>@<versão>`, e então `make image`. Se a ferramenta conflitar com as outras, dê a ela um módulo próprio em `tools/<nome>/` e inclua no Dockerfile. O `make tools-update` já encontra o módulo novo sozinho.
 - Regras de lint e formatação ficam em `.golangci.yml`.
 
 ### Comandos
@@ -99,6 +100,7 @@ Use sempre os alvos do `Makefile`, nunca o comando equivalente direto. Eles func
 | `make lint`      | Roda o golangci-lint                                   |
 | `make vuln`      | Procura vulnerabilidades conhecidas (govulncheck)      |
 | `make tidy`      | Ajusta `go.mod` e `go.sum`                             |
+| `make tools-update` | Atualiza as ferramentas de `tools/` para a mais recente |
 | `make check`     | Portão de qualidade: fmt-check, vet, lint, test, vuln  |
 | `make clean`     | Remove containers e volumes de cache (só no host)      |
 
