@@ -11,7 +11,7 @@ Regras válidas para qualquer pessoa ou agente que trabalhe neste repositório.
 - Use kebab-case na descrição, por exemplo `feature/health-endpoint`.
 - A integração acontece só por Pull Request para a `main`. Nunca faça commit ou push direto na `main`.
 - Exceção: numa stack (veja [Tarefas grandes: stacks](#tarefas-grandes-stacks)), só a primeira camada sai da `main`. Cada camada seguinte sai da anterior e tem o PR apontando para ela. Tudo chega à `main` pelo merge da stack.
-- Depois do merge, apague a branch.
+- O merge é sempre **squash** (o repositório só permite esse tipo). O título do PR vira a mensagem do commit na `main`, e a branch é apagada automaticamente.
 
 ```sh
 git switch main && git pull
@@ -30,11 +30,15 @@ Todo PR precisa poder ser revisado por uma pessoa de uma vez, sem pressa e sem p
 - **Separe o mecânico do lógico.** Refatoração, renomeação, formatação em massa e atualização de dependências vão em PRs próprios, nunca misturados com mudança de comportamento.
 - **Tarefa grande vira stack.** Quando a tarefa não cabe num PR pequeno, quebre em passos menores e encadeie com uma stack do GitHub (próxima seção). Se for preciso entregar algo incompleto, deixe atrás de um ponto de entrada ainda não ligado, em vez de segurar um PR gigante.
 - **Antes de começar** uma tarefa grande, o agente propõe a divisão em camadas e espera concordância. Se perceber no meio do caminho que o PR está crescendo demais, para e propõe a divisão em vez de continuar.
-- **Descrição do PR:**
+- **Título do PR** em [Conventional Commits](https://www.conventionalcommits.org/pt-br/v1.0.0/): `<tipo>: <descrição>`. O tipo fica em inglês, a descrição em português, no presente e sem ponto final.
+  - Tipos: `feat` (funcionalidade), `fix` (correção), `docs`, `refactor`, `test`, `ci`, `build` (imagem, ferramentas, dependências) e `chore`.
+  - Mudança incompatível: `!` depois do tipo, por exemplo `feat!: remove endpoint v1`.
+  - Exemplos: `feat: adiciona endpoint de health`, `fix: corrige timeout na conexão`.
+- **Descrição do PR:** siga o `.github/pull_request_template.md`:
   - o quê e por quê;
   - como foi verificado;
   - por onde começar a revisão, quando houver mais de um arquivo importante.
-- **Commits** devem contar a história: cada um com uma mudança coerente e mensagem clara. Nada de "wip" ou "fix" soltos no PR final.
+- **Commits** devem contar a história: cada um com uma mudança coerente e mensagem clara, no mesmo formato do título. Nada de "wip" ou "fix" soltos no PR final.
 
 ## Tarefas grandes: stacks
 
