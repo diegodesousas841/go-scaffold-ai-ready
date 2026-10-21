@@ -71,7 +71,6 @@ gh stack view                                 # estado da stack
 O ambiente é containerizado. Todo comando Go (build, test, run, go mod) roda dentro do container, nunca com o Go do host.
 
 - Versão do Go: a imagem (`.devcontainer/Dockerfile`, atualizada pelo Dependabot) define o toolchain. A diretiva `go` do `go.mod` é a versão **mínima** suportada (hoje 1.27.3) e só sobe de propósito, nunca acima da imagem.
-- **VS Code:** "Dev Containers: Reopen in Container".
 
 ### Ferramentas
 

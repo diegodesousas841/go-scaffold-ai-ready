@@ -13,7 +13,6 @@ Template para começar projetos Go prontos para desenvolvimento com agentes de I
   - pede confirmação antes de qualquer merge;
   - formata cada `.go` editado.
 - **CI no GitHub Actions** com cache da imagem. **Dependabot** para módulos Go, imagem Docker e Actions.
-- **VS Code Dev Container** usando as mesmas ferramentas da imagem: gopls, dlv e golangci-lint.
 
 ## Pré-requisitos no host
 
@@ -41,7 +40,7 @@ git commit -am "chore: adapta o template ao projeto"
 git push -u origin feature/bootstrap && gh pr create --base main --fill
 ```
 
-O `make rename` troca o caminho do módulo em todos os arquivos (`go.mod`, `tools/`, `.golangci.yml`, devcontainer, imports) e o nome do projeto no devcontainer e em `cmd/app`.
+O `make rename` troca o caminho do módulo em todos os arquivos (`go.mod`, `tools/`, `.golangci.yml`, imports) e o nome do projeto em `cmd/app`.
 
 ## Dia a dia
 
@@ -52,15 +51,13 @@ make test
 make check    # antes de commit/PR
 ```
 
-No VS Code, use "Dev Containers: Reopen in Container".
-
 As regras de trabalho (branches, tamanho de PR, stacks, ferramentas e travas) estão no [`AGENTS.md`](AGENTS.md). Ele é a fonte da verdade para pessoas e agentes.
 
 ## Estrutura
 
 ```
 .claude/            settings e hooks do Claude Code (travas e formatação)
-.devcontainer/      Dockerfile do ambiente e configuração do VS Code
+.devcontainer/      Dockerfile do ambiente
 .github/            CI, Dependabot e template de PR
 cmd/app/            ponto de entrada (placeholder)
 tools/              versões fixadas das ferramentas (golangci-lint, govulncheck, dlv; gopls em tools/gopls)
