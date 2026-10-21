@@ -10,7 +10,7 @@ endif
 
 .PHONY: help
 help: ## Lista os comandos disponíveis
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-13s\033[0m %s\n", $$1, $$2}'
 
 .PHONY: image
 image: ## Constrói a imagem do ambiente de desenvolvimento
@@ -55,6 +55,11 @@ vuln: ## Procura vulnerabilidades conhecidas nas dependências
 .PHONY: tidy
 tidy: ## Ajusta go.mod e go.sum
 	$(RUN) go mod tidy
+
+.PHONY: tools-update
+tools-update: ## Atualiza as ferramentas de tools/ para a versão mais recente
+	$(RUN) sh -c 'for m in $$(find tools -name go.mod); do (cd $$(dirname $$m) && go get tool && go mod tidy) || exit 1; done'
+	@echo "Ferramentas atualizadas. Rode 'make image' e 'make check'."
 
 .PHONY: check
 check: fmt-check vet lint test vuln ## Portão de qualidade: precisa passar antes de commit/PR
