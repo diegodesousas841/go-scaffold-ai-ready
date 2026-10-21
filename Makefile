@@ -1,7 +1,10 @@
-# Fora do container, os comandos Go rodam no serviço `dev` do compose.
-# Dentro do container (DEV_CONTAINER=1), rodam direto.
+# Fora do container, os comandos Go rodam no serviço `dev` do compose:
+# via `exec` se ele estiver de pé (`make up`, mais rápido), senão num container
+# descartável. Dentro do container (DEV_CONTAINER=1), rodam direto.
 ifeq ($(DEV_CONTAINER),1)
 RUN :=
+else ifneq ($(shell docker compose ps --status running -q dev 2>/dev/null),)
+RUN := docker compose exec dev
 else
 RUN := docker compose --progress quiet run --rm dev
 endif
@@ -15,6 +18,14 @@ help: ## Lista os comandos disponíveis
 .PHONY: image
 image: ## Constrói a imagem do ambiente de desenvolvimento
 	docker compose build
+
+.PHONY: up
+up: ## Deixa o container de desenvolvimento de pé (acelera os comandos)
+	docker compose up -d --wait dev
+
+.PHONY: down
+down: ## Para o container de desenvolvimento (mantém os caches)
+	docker compose down
 
 .PHONY: shell
 shell: ## Abre um shell no container de desenvolvimento
@@ -35,6 +46,10 @@ cover: ## Roda os testes e mostra a cobertura por função
 .PHONY: fmt
 fmt: ## Formata o código
 	$(RUN) golangci-lint fmt
+
+.PHONY: fmt-file
+fmt-file: ## Formata um arquivo: make fmt-file FILE=caminho.go
+	$(RUN) golangci-lint fmt $(FILE)
 
 .PHONY: fmt-check
 fmt-check: ## Falha se algum arquivo não estiver formatado

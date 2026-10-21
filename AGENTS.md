@@ -86,23 +86,26 @@ golangci-lint, govulncheck, gopls e dlv vêm instalados na imagem, com versões 
 
 Use sempre os alvos do `Makefile`, nunca o comando equivalente direto. Eles funcionam no host (delegam ao container via `docker compose`) e dentro do container (rodam direto).
 
-| Comando          | O que faz                                              |
-|------------------|--------------------------------------------------------|
-| `make help`      | Lista os comandos disponíveis                          |
-| `make image`     | Constrói a imagem do ambiente                          |
-| `make shell`     | Abre um shell no container (só no host)                |
-| `make build`     | Compila todos os pacotes                               |
-| `make test`      | Roda os testes com `-race -shuffle=on`                 |
-| `make cover`     | Roda os testes e mostra a cobertura por função         |
-| `make fmt`       | Formata o código (gofumpt + goimports)                 |
-| `make fmt-check` | Falha se algum arquivo não estiver formatado           |
-| `make vet`       | Análise estática com `go vet`                          |
-| `make lint`      | Roda o golangci-lint                                   |
-| `make vuln`      | Procura vulnerabilidades conhecidas (govulncheck)      |
-| `make tidy`      | Ajusta `go.mod` e `go.sum`                             |
-| `make tools-update` | Atualiza as ferramentas de `tools/` para a mais recente |
-| `make check`     | Portão de qualidade: fmt-check, vet, lint, test, vuln  |
-| `make clean`     | Remove containers e volumes de cache (só no host)      |
+| Comando                   | O que faz                                                               |
+|---------------------------|-------------------------------------------------------------------------|
+| `make help`               | Lista os comandos disponíveis                                           |
+| `make image`              | Constrói a imagem do ambiente                                           |
+| `make up`                 | Deixa o container de pé; os comandos passam a usar `exec` (mais rápido) |
+| `make down`               | Para o container (mantém os caches)                                     |
+| `make shell`              | Abre um shell no container (só no host)                                 |
+| `make build`              | Compila todos os pacotes                                                |
+| `make test`               | Roda os testes com `-race -shuffle=on`                                  |
+| `make cover`              | Roda os testes e mostra a cobertura por função                          |
+| `make fmt`                | Formata o código (gofumpt + goimports)                                  |
+| `make fmt-file FILE=x.go` | Formata um arquivo só                                                   |
+| `make fmt-check`          | Falha se algum arquivo não estiver formatado                            |
+| `make vet`                | Análise estática com `go vet`                                           |
+| `make lint`               | Roda o golangci-lint                                                    |
+| `make vuln`               | Procura vulnerabilidades conhecidas (govulncheck)                       |
+| `make tidy`               | Ajusta `go.mod` e `go.sum`                                              |
+| `make tools-update`       | Atualiza as ferramentas de `tools/` para a mais recente                 |
+| `make check`              | Portão de qualidade: fmt-check, vet, lint, test, vuln                   |
+| `make clean`              | Remove containers e volumes de cache (só no host)                       |
 
 Se precisar de um comando recorrente que não existe, adicione um alvo ao `Makefile` (com comentário `##`) e a esta tabela no mesmo PR.
 
@@ -111,3 +114,20 @@ Se precisar de um comando recorrente que não existe, adicione um alvo ao `Makef
 - `make check` precisa estar verde antes de qualquer commit ou PR. O CI roda o mesmo comando, na mesma imagem.
 - Não silencie o lint com `//nolint` sem dizer qual linter e por quê (`//nolint:gosec // motivo`). Corrija o código sempre que possível.
 - No Claude Code, um hook formata cada `.go` logo após a edição. Mesmo assim, `make check` é o que vale.
+
+## Travas para agentes (Claude Code)
+
+Como a `main` não tem proteção no GitHub (repositório privado no plano gratuito), as regras acima são garantidas localmente por `.claude/settings.json` e `.claude/hooks/`:
+
+| Situação                                | O que acontece                                     |
+|-----------------------------------------|----------------------------------------------------|
+| `go ...` ou `gofmt ...` no host         | Negado. Use os alvos do `make`.                    |
+| `git commit` ou `git push` na `main`    | Bloqueado pelo hook `guard-git.sh`, com explicação |
+| `git push` com destino `main`           | Bloqueado pelo hook `guard-git.sh`                 |
+| `gh pr merge`, `gh stack merge`         | Sempre pede confirmação à pessoa                   |
+| `make ...`, `git status/diff/log/branch`, `gh pr view/checks` | Liberado sem confirmação     |
+| Editar um `.go`                         | Formatado na hora pelo hook `format-go.sh`         |
+
+- Os hooks precisam de `jq` e Docker no host. Se faltar algum, o hook avisa e não bloqueia.
+- Crie a branch num comando separado do commit. O guard olha a branch atual, então `git switch -c x && git commit` na `main` é bloqueado.
+- Não contorne as travas. Se uma delas estiver errando, corrija o hook num PR.
