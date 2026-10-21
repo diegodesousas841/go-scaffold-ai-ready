@@ -98,6 +98,23 @@ else
 	$(RUN) make check
 endif
 
+.PHONY: rename
+rename: ## Adapta o template a um projeto novo: make rename MODULE=github.com/org/repo
+	@test -n "$(MODULE)" || { echo "Uso: make rename MODULE=github.com/<org>/<repo>"; exit 1; }
+	$(RUN) sh -c 'set -e; \
+	  old=$$(sed -n "s/^module //p" go.mod); new="$(MODULE)"; \
+	  git grep -lz -F "$$old" | xargs -0 sed -i "s#$$old#$$new#g"; \
+	  sed -i "s#\"$${old##*/}\"#\"$${new##*/}\"#" .devcontainer/devcontainer.json cmd/app/main.go; \
+	  echo "Módulo: $$old -> $$new"'
+
+.PHONY: repo-setup
+repo-setup: ## Configura o repo no GitHub: só squash, título do PR, apaga branch (roda no host)
+	gh api -X PATCH "repos/$$(gh repo view --json nameWithOwner -q .nameWithOwner)" \
+	  -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
+	  -F delete_branch_on_merge=true -f squash_merge_commit_title=PR_TITLE \
+	  -f squash_merge_commit_message=COMMIT_MESSAGES \
+	  --jq '{allow_squash_merge, allow_merge_commit, allow_rebase_merge, delete_branch_on_merge}'
+
 .PHONY: clean
 clean: ## Remove containers e volumes de cache do ambiente
 	docker compose down --volumes --remove-orphans

@@ -105,6 +105,8 @@ Use sempre os alvos do `Makefile`, nunca o comando equivalente direto. Eles func
 | `make vuln`               | Procura vulnerabilidades conhecidas (govulncheck)                       |
 | `make tidy`               | Ajusta `go.mod` e `go.sum` (projeto e `tools/`)                         |
 | `make tools-update`       | Atualiza as ferramentas de `tools/` para a mais recente                 |
+| `make rename MODULE=...`  | Adapta o template a um projeto novo (caminho do módulo)                 |
+| `make repo-setup`         | Aplica a política de merge no repo do GitHub (só no host)               |
 | `make check`              | Portão de qualidade: fmt-check, vet, lint, test, vuln                   |
 | `make clean`              | Remove containers e volumes de cache (só no host)                       |
 
