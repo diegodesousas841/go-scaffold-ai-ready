@@ -5,19 +5,21 @@ Regras válidas para qualquer pessoa ou agente que trabalhe neste repositório.
 ## Fluxo de branches
 
 - `main` é a única branch de longa duração e deve estar sempre estável.
-- Todo trabalho sai da `main` atualizada, numa branch com um destes prefixos:
-  - `feature/<descricao-curta>`: funcionalidade nova ou melhoria.
-  - `bugfix/<descricao-curta>`: correção de defeito.
-- Use kebab-case na descrição, por exemplo `feature/health-endpoint`.
+- Toda mudança na base de código, pedida por uma pessoa ou feita por um agente, segue este fluxo: branch no padrão abaixo, commits e PR para a `main`. Vale para qualquer tamanho de mudança, inclusive uma linha de documentação.
+- Todo trabalho sai da `main` atualizada, numa branch `<tipo>/<descricao-curta>`. O `<tipo>` segue o [Conventional Commits](https://www.conventionalcommits.org/pt-br/v1.0.0/) e é o mesmo do título do PR (lista em [Pull Requests pequenos](#pull-requests-pequenos)). Por exemplo:
+  - `feat/<descricao-curta>`: funcionalidade nova ou melhoria.
+  - `fix/<descricao-curta>`: correção de defeito.
+  - `docs/`, `refactor/`, `test/`, `ci/`, `build/` e `chore/` para os demais tipos.
+- Use kebab-case na descrição, por exemplo `feat/health-endpoint`. O `!` de mudança incompatível vai só no título do PR, nunca no nome da branch.
 - A integração acontece só por Pull Request para a `main`. Nunca faça commit ou push direto na `main`.
 - Exceção: numa stack (veja [Tarefas grandes: stacks](#tarefas-grandes-stacks)), só a primeira camada sai da `main`. Cada camada seguinte sai da anterior e tem o PR apontando para ela. Tudo chega à `main` pelo merge da stack.
 - O merge é sempre **squash** (o repositório só permite esse tipo). O título do PR vira a mensagem do commit na `main`, e a branch é apagada automaticamente.
 
 ```sh
 git switch main && git pull
-git switch -c feature/minha-feature
+git switch -c feat/minha-feature
 # ... commits ...
-git push -u origin feature/minha-feature
+git push -u origin feat/minha-feature
 gh pr create --base main
 ```
 
@@ -45,16 +47,16 @@ Todo PR precisa poder ser revisado por uma pessoa de uma vez, sem pressa e sem p
 Uma stack é uma cadeia de PRs pequenos e dependentes: cada camada é revisada sozinha, mas uma se apoia na outra. Use a extensão oficial [`gh stack`](https://docs.github.com/en/pull-requests/how-tos/stacked-pull-requests), que ainda está em preview.
 
 - **Cada camada segue as regras de PR pequeno:** um propósito, até ~400 linhas, `make check` verde *naquela camada*. A ordem vai da base para o topo, por exemplo modelo → repositório → handler.
-- **Nomes:** prefixo normal e um slug comum à tarefa, por exemplo `feature/auth-model`, `feature/auth-api`, `feature/auth-handler`.
+- **Nomes:** prefixo normal e um slug comum à tarefa, por exemplo `feat/auth-model`, `feat/auth-api`, `feat/auth-handler`.
 - **Merge:** sempre de baixo para cima, feito por uma pessoa (interface do GitHub ou `gh stack merge`). O agente nunca faz merge sem pedido explícito.
 - `git` e `gh` rodam no host, não no container. Em scripts e agentes, defina `GH_STACK_NO_UPDATE_NOTIFIER=1`.
 
 ```sh
 gh extension install github/gh-stack          # uma vez por máquina
 git switch main && git pull
-gh stack init feature/auth-model              # 1ª camada, base main
+gh stack init feat/auth-model              # 1ª camada, base main
 # ... commits ... make check
-gh stack add -Am "Repositório de usuários" feature/auth-api   # próxima camada, sobre a anterior
+gh stack add -Am "Repositório de usuários" feat/auth-api   # próxima camada, sobre a anterior
 # ... commits ... make check
 gh stack submit --auto --open                 # push + cria/atualiza os PRs encadeados
 gh stack view                                 # estado da stack
@@ -126,10 +128,12 @@ Como a `main` não tem proteção no GitHub (repositório privado no plano gratu
 | `go ...` ou `gofmt ...` no host         | Negado. Use os alvos do `make`.                    |
 | `git commit` ou `git push` na `main`    | Bloqueado pelo hook `guard-git.sh`, com explicação |
 | `git push` com destino `main`           | Bloqueado pelo hook `guard-git.sh`                 |
+| `git commit` ou `git push` numa branch fora do padrão `<tipo>/<descricao>` | Bloqueado pelo hook `guard-git.sh` |
 | `gh pr merge`, `gh stack merge`         | Sempre pede confirmação à pessoa                   |
 | `make ...`, `git status/diff/log/branch`, `gh pr view/checks` | Liberado sem confirmação     |
 | Editar um `.go`                         | Formatado na hora pelo hook `format-go.sh`         |
 
 - Os hooks precisam de `jq` e Docker no host. Se faltar algum, o hook avisa e não bloqueia.
+- Ao receber um pedido de mudança, o agente cria a branch antes de editar e entrega o trabalho como PR.
 - Crie a branch num comando separado do commit. O guard olha a branch atual, então `git switch -c x && git commit` na `main` é bloqueado.
 - Não contorne as travas. Se uma delas estiver errando, corrija o hook num PR.
