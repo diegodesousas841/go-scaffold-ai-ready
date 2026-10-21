@@ -32,12 +32,12 @@ Go **não** precisa estar instalado no host.
 gh repo create <org>/<projeto> --template diegodesousas841/go-scaffold-ai-ready --private --clone
 cd <projeto>
 make repo-setup                      # merge só por squash, apaga branch no merge
-git switch -c feature/bootstrap
+git switch -c chore/bootstrap
 make rename MODULE=github.com/<org>/<projeto>
 make image
 make check
 git commit -am "chore: adapta o template ao projeto"
-git push -u origin feature/bootstrap && gh pr create --base main --fill
+git push -u origin chore/bootstrap && gh pr create --base main --fill
 ```
 
 O `make rename` troca o caminho do módulo em todos os arquivos (`go.mod`, `tools/`, `.golangci.yml`, imports) e o nome do projeto em `cmd/app`.
