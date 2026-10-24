@@ -19,10 +19,13 @@ func TestLocate(t *testing.T) {
 		{"internal/pedido/domain", location{context: "pedido", layer: layerDomain}},
 		{"internal/pedido/domain/valor", location{context: "pedido", layer: layerDomain}},
 		{"internal/pedido/application", location{context: "pedido", layer: layerApplication}},
-		{"internal/pedido/infrastructure/http", location{context: "pedido", layer: layerInfrastructure}},
-		{"internal/platform/observability", location{layer: layerPlatform}},
+		{"internal/pedido/infrastructure/http", location{context: "pedido", layer: layerInfrastructure, tech: "http"}},
+		{"internal/pedido/infrastructure/http/dto", location{context: "pedido", layer: layerInfrastructure, tech: "http"}},
+		{"internal/pedido/infrastructure", location{context: "pedido", layer: layerInfrastructure}},
+		{"internal/platform/observability", location{layer: layerPlatform, tech: "observability"}},
 		{"internal/platform", location{layer: layerPlatform}},
-		{"cmd/app", location{layer: layerCmd}},
+		{"cmd/app", location{layer: layerCmd, tech: "app"}},
+		{"cmd", location{layer: layerCmd}},
 		{"internal/pedido", location{}},
 		{"internal/pedido/outra", location{}},
 		{"internal/architecture", location{}},
@@ -52,6 +55,7 @@ func TestViolation(t *testing.T) {
 		platform        = testModule + "/internal/platform/observability"
 		cmd             = testModule + "/cmd/app"
 		thirdParty      = "github.com/terceiro/lib"
+		chi             = "github.com/go-chi/chi/v5"
 	)
 
 	tests := []struct {
@@ -83,7 +87,9 @@ func TestViolation(t *testing.T) {
 		{"infrastructure faz I/O", "internal/pedido/infrastructure/http", "net/http", true},
 		{"infrastructure usa domain do contexto", "internal/pedido/infrastructure/http", pedidoDomain, true},
 		{"infrastructure usa application do contexto", "internal/pedido/infrastructure/http", pedidoApp, true},
-		{"infrastructure usa outra tecnologia do contexto", "internal/pedido/infrastructure/http", testModule + "/internal/pedido/infrastructure/postgres", true},
+		{"infrastructure usa subpacote da própria tecnologia", "internal/pedido/infrastructure/http", testModule + "/internal/pedido/infrastructure/http/dto", true},
+		{"infrastructure não usa outra tecnologia do contexto", "internal/pedido/infrastructure/http", testModule + "/internal/pedido/infrastructure/postgres", false},
+		{"worker não usa http do contexto", "internal/pedido/infrastructure/worker", pedidoInfra, false},
 		{"infrastructure usa platform", "internal/pedido/infrastructure/http", platform, true},
 		{"infrastructure usa application de outro contexto", "internal/pedido/infrastructure/http", pagamentoApp, true},
 		{"infrastructure não usa domain de outro contexto", "internal/pedido/infrastructure/http", pagamentoDomain, false},
@@ -95,6 +101,15 @@ func TestViolation(t *testing.T) {
 		{"platform não usa contexto", "internal/platform/observability", pedidoApp, false},
 
 		{"cmd usa tudo", "cmd/app", pedidoInfra, true},
+
+		{"chi liberado na infrastructure http", "internal/pedido/infrastructure/http", chi, true},
+		{"chi/middleware liberado na infrastructure http", "internal/pedido/infrastructure/http/rotas", chi + "/middleware", true},
+		{"chi liberado no platform/httpserver", "internal/platform/httpserver", chi, true},
+		{"chi liberado no cmd/api", "cmd/api", chi, true},
+		{"chi proibido no worker", "internal/pedido/infrastructure/worker", chi, false},
+		{"chi proibido em outro platform", "internal/platform/observability", chi + "/middleware", false},
+		{"chi proibido no cmd/worker", "cmd/worker", chi, false},
+		{"chi proibido fora das camadas", "internal/architecture", chi, false},
 		{"pacote fora das camadas usa tudo", "internal/architecture", pedidoInfra, true},
 	}
 	for _, tt := range tests {

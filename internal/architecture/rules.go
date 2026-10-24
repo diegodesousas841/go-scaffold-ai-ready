@@ -29,16 +29,18 @@ const (
 )
 
 // location diz a que camada (e, se for o caso, a que contexto) pertence um
-// pacote do módulo.
+// pacote do módulo. tech é a tecnologia em infrastructure/<tech>, o recurso em
+// platform/<recurso> ou o entrypoint em cmd/<entrypoint>.
 type location struct {
 	context string
 	layer   layer
+	tech    string
 }
 
 const (
 	ruleDomain         = "domain só importa a stdlib sem I/O e o próprio domain"
 	ruleApplication    = "application só importa a stdlib sem I/O e o domain do mesmo contexto"
-	ruleInfrastructure = "infrastructure não importa domain nem infrastructure de outro contexto, nem cmd"
+	ruleInfrastructure = "infrastructure não importa outra tecnologia, domain nem infrastructure de outro contexto, nem cmd"
 	rulePlatform       = "platform não importa nenhum contexto nem cmd"
 )
 
@@ -50,17 +52,27 @@ var allowedThirdParty []string
 // application: quem fala com o mundo externo é a infrastructure, via portas.
 var ioStdlib = []string{"database", "net", "os", "syscall"}
 
+// restrictedThirdParty confina bibliotecas de terceiros aos únicos lugares que
+// podem importá-las, para que um entrypoint não carregue a tecnologia de outro.
+var restrictedThirdParty = map[string][]location{
+	"github.com/go-chi/chi": {
+		{layer: layerInfrastructure, tech: "http"},
+		{layer: layerPlatform, tech: "httpserver"},
+		{layer: layerCmd, tech: "api"},
+	},
+}
+
 // locate classifica um pacote pelo caminho relativo à raiz do módulo, com "/"
 // como separador.
 func locate(pkg string) location {
 	parts := strings.Split(pkg, "/")
 	switch {
 	case parts[0] == "cmd":
-		return location{layer: layerCmd}
+		return location{layer: layerCmd, tech: segment(parts, 1)}
 	case parts[0] != "internal" || len(parts) < 2:
 		return location{}
 	case parts[1] == "platform":
-		return location{layer: layerPlatform}
+		return location{layer: layerPlatform, tech: segment(parts, 2)}
 	case len(parts) < 3:
 		return location{}
 	}
@@ -70,14 +82,29 @@ func locate(pkg string) location {
 		"application":    layerApplication,
 		"infrastructure": layerInfrastructure,
 	}
-	if l, ok := layers[parts[2]]; ok {
-		return location{context: parts[1], layer: l}
+	l, ok := layers[parts[2]]
+	if !ok {
+		return location{}
 	}
-	return location{}
+	loc := location{context: parts[1], layer: l}
+	if l == layerInfrastructure {
+		loc.tech = segment(parts, 3)
+	}
+	return loc
+}
+
+func segment(parts []string, i int) string {
+	if i < len(parts) {
+		return parts[i]
+	}
+	return ""
 }
 
 // violation devolve a regra que o import quebra, ou "" se ele é permitido.
 func violation(from location, importPath, module string) string {
+	if rule := restrictedViolation(from, importPath); rule != "" {
+		return rule
+	}
 	if from.layer == layerNone || from.layer == layerCmd {
 		return ""
 	}
@@ -112,7 +139,8 @@ func internalViolation(from, to location) string {
 		}
 		return ruleApplication
 	case layerInfrastructure:
-		if to.layer == layerCmd || (!sameContext && (to.layer == layerDomain || to.layer == layerInfrastructure)) {
+		otherTech := to.layer == layerInfrastructure && (!sameContext || to.tech != from.tech)
+		if to.layer == layerCmd || otherTech || (!sameContext && to.layer == layerDomain) {
 			return ruleInfrastructure
 		}
 		return ""
@@ -124,6 +152,36 @@ func internalViolation(from, to location) string {
 	default:
 		return ""
 	}
+}
+
+// restrictedViolation devolve a regra quando o import é uma biblioteca
+// confinada e from não é um dos lugares liberados para ela.
+func restrictedViolation(from location, importPath string) string {
+	for lib, allowed := range restrictedThirdParty {
+		if !hasPrefix(importPath, []string{lib}) {
+			continue
+		}
+		for _, loc := range allowed {
+			if from.layer == loc.layer && from.tech == loc.tech {
+				return ""
+			}
+		}
+		return lib + " só pode ser importado em " + describe(allowed)
+	}
+	return ""
+}
+
+func describe(locs []location) string {
+	names := map[layer]string{
+		layerInfrastructure: "internal/*/infrastructure/",
+		layerPlatform:       "internal/platform/",
+		layerCmd:            "cmd/",
+	}
+	parts := make([]string, 0, len(locs))
+	for _, loc := range locs {
+		parts = append(parts, names[loc.layer]+loc.tech)
+	}
+	return strings.Join(parts, ", ")
 }
 
 // innerLayerRule devolve a regra das camadas internas (domain e application),
