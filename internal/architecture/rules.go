@@ -64,6 +64,9 @@ var restrictedThirdParty = map[string][]location{
 		{layer: layerInfrastructure, tech: "postgres"},
 		{layer: layerPlatform, tech: "postgres"},
 	},
+	"github.com/pressly/goose": {
+		{layer: layerPlatform, tech: "postgres"},
+	},
 }
 
 // locate classifica um pacote pelo caminho relativo à raiz do módulo, com "/"

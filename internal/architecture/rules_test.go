@@ -57,6 +57,7 @@ func TestViolation(t *testing.T) {
 		thirdParty      = "github.com/terceiro/lib"
 		chi             = "github.com/go-chi/chi/v5"
 		pgx             = "github.com/jackc/pgx/v5"
+		goose           = "github.com/pressly/goose/v3"
 	)
 
 	tests := []struct {
@@ -119,6 +120,11 @@ func TestViolation(t *testing.T) {
 		{"pgx proibido em outro platform", "internal/platform/httpserver", pgx, false},
 		{"pgx proibido no cmd/api", "cmd/api", pgx + "/pgxpool", false},
 		{"pgx proibido no cmd/worker", "cmd/worker", pgx, false},
+
+		{"goose liberado no platform/postgres", "internal/platform/postgres/migrate", goose, true},
+		{"goose/lock liberado no platform/postgres", "internal/platform/postgres/migrate", goose + "/lock", true},
+		{"goose proibido na infrastructure postgres", "internal/pedido/infrastructure/postgres", goose, false},
+		{"goose proibido no cmd/migrate", "cmd/migrate", goose, false},
 		{"pacote fora das camadas usa tudo", "internal/architecture", pedidoInfra, true},
 	}
 	for _, tt := range tests {
