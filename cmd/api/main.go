@@ -1,4 +1,4 @@
-// Command app é o ponto de entrada da aplicação.
+// Command api é o entrypoint do servidor HTTP.
 package main
 
 import "fmt"
