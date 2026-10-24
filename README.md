@@ -6,7 +6,7 @@ Template para começar projetos Go prontos para desenvolvimento com agentes de I
 
 - **Ambiente containerizado** com Go 1.27.3. Nada de Go no host: todo comando roda no container via `make`.
 - **Portão de qualidade único:** `make check` roda formatação, `go vet`, golangci-lint, testes com `-race` e govulncheck. É o mesmo comando no host, no container e no CI.
-- **Regras para agentes** em [`AGENTS.md`](AGENTS.md): fluxo de branches, PRs pequenos, stacks e critério de pronto. O `CLAUDE.md` importa o mesmo arquivo.
+- **Regras para agentes** em [`AGENTS.md`](AGENTS.md): fluxo de branches, PRs pequenos, stacks, arquitetura em camadas e critério de pronto. O `CLAUDE.md` importa o mesmo arquivo.
 - **Travas no Claude Code:**
   - bloqueia commit e push na `main`;
   - nega `go` no host;
@@ -51,7 +51,7 @@ make test
 make check    # antes de commit/PR
 ```
 
-As regras de trabalho (branches, tamanho de PR, stacks, ferramentas e travas) estão no [`AGENTS.md`](AGENTS.md). Ele é a fonte da verdade para pessoas e agentes.
+As regras de trabalho (branches, tamanho de PR, stacks, arquitetura, ferramentas e travas) estão no [`AGENTS.md`](AGENTS.md). Ele é a fonte da verdade para pessoas e agentes.
 
 ## Estrutura
 
@@ -59,12 +59,15 @@ As regras de trabalho (branches, tamanho de PR, stacks, ferramentas e travas) es
 .claude/            settings e hooks do Claude Code (travas e formatação)
 .devcontainer/      Dockerfile do ambiente
 .github/            CI, Dependabot e template de PR
-cmd/app/            ponto de entrada (placeholder)
+cmd/app/            ponto de entrada e composição (placeholder)
+internal/           código da aplicação: <contexto>/{domain,application,infrastructure} e platform/
 tools/              versões fixadas das ferramentas (golangci-lint, govulncheck, dlv; gopls em tools/gopls)
 AGENTS.md           regras para pessoas e agentes
 Makefile            todos os comandos
 compose.yaml        serviço `dev`
 ```
+
+A pasta `internal/` ainda não existe no template. As camadas, as regras de dependência e as metodologias obrigatórias (TDD, Clean Code e SOLID) estão na seção [Arquitetura](AGENTS.md#arquitetura) do `AGENTS.md`.
 
 ## Limitações conhecidas
 
