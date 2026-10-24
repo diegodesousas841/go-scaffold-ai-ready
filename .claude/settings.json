@@ -10,10 +10,6 @@
       "Bash(gh pr checks*)",
       "Bash(gh stack view*)"
     ],
-    "ask": [
-      "Bash(gh pr merge*)",
-      "Bash(gh stack merge*)"
-    ],
     "deny": [
       "Bash(go *)",
       "Bash(gofmt *)"

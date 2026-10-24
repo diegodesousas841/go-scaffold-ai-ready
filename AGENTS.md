@@ -234,7 +234,6 @@ Como a `main` não tem proteção no GitHub (repositório privado no plano gratu
 | `git commit` ou `git push` na `main`    | Bloqueado pelo hook `guard-git.sh`, com explicação |
 | `git push` com destino `main`           | Bloqueado pelo hook `guard-git.sh`                 |
 | `git commit` ou `git push` numa branch fora do padrão `<tipo>/<descricao>` | Bloqueado pelo hook `guard-git.sh` |
-| `gh pr merge`, `gh stack merge`         | Sempre pede confirmação à pessoa                   |
 | `make ...`, `git status/diff/log/branch`, `gh pr view/checks` | Liberado sem confirmação     |
 | Editar um `.go`                         | Formatado na hora pelo hook `format-go.sh`         |
 | Import que quebra as regras de camada   | `make check` falha no teste `internal/architecture` |
