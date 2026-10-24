@@ -60,6 +60,10 @@ var restrictedThirdParty = map[string][]location{
 		{layer: layerPlatform, tech: "httpserver"},
 		{layer: layerCmd, tech: "api"},
 	},
+	"github.com/jackc/pgx": {
+		{layer: layerInfrastructure, tech: "postgres"},
+		{layer: layerPlatform, tech: "postgres"},
+	},
 }
 
 // locate classifica um pacote pelo caminho relativo à raiz do módulo, com "/"
