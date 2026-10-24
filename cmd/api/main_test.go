@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,12 +12,12 @@ import (
 func TestLoadConfigUsesDefaults(t *testing.T) {
 	t.Parallel()
 
-	cfg, err := loadConfig(env(nil))
+	cfg, err := loadConfig(env(map[string]string{"DATABASE_URL": testDatabaseURL}))
 	if err != nil {
 		t.Fatalf("loadConfig: %v", err)
 	}
-	if cfg.Addr != ":8080" || cfg.ShutdownTimeout != 10*time.Second {
-		t.Errorf("loadConfig() = %+v, quer :8080 e 10s", cfg)
+	if cfg.Addr != ":8080" || cfg.ShutdownTimeout != 10*time.Second || cfg.DatabaseURL != testDatabaseURL {
+		t.Errorf("loadConfig() = %+v, quer :8080, 10s e a URL do banco", cfg)
 	}
 }
 
@@ -25,6 +27,7 @@ func TestLoadConfigReadsEnvironment(t *testing.T) {
 	cfg, err := loadConfig(env(map[string]string{
 		"HTTP_ADDR":             "127.0.0.1:9000",
 		"HTTP_SHUTDOWN_TIMEOUT": "3s",
+		"DATABASE_URL":          testDatabaseURL,
 	}))
 	if err != nil {
 		t.Fatalf("loadConfig: %v", err)
@@ -38,9 +41,18 @@ func TestLoadConfigRejectsInvalidShutdownTimeout(t *testing.T) {
 	t.Parallel()
 
 	for _, value := range []string{"dez", "0s", "-1s"} {
-		if _, err := loadConfig(env(map[string]string{"HTTP_SHUTDOWN_TIMEOUT": value})); err == nil {
+		getenv := env(map[string]string{"HTTP_SHUTDOWN_TIMEOUT": value, "DATABASE_URL": testDatabaseURL})
+		if _, err := loadConfig(getenv); err == nil {
 			t.Errorf("HTTP_SHUTDOWN_TIMEOUT=%q deveria ser rejeitado", value)
 		}
+	}
+}
+
+func TestLoadConfigRequiresDatabaseURL(t *testing.T) {
+	t.Parallel()
+
+	if _, err := loadConfig(env(nil)); err == nil {
+		t.Error("loadConfig sem DATABASE_URL deveria falhar")
 	}
 }
 
@@ -48,12 +60,46 @@ func TestRouterServesHealth(t *testing.T) {
 	t.Parallel()
 
 	rec := httptest.NewRecorder()
-	newRouter().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", http.NoBody))
+	newRouter(pingFunc(failingPing)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", http.NoBody))
 
 	if rec.Code != http.StatusOK {
-		t.Errorf("GET /healthz = %d, quer 200", rec.Code)
+		t.Errorf("GET /healthz com o banco fora = %d, quer 200", rec.Code)
 	}
 }
+
+func TestRouterServesReady(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		ping pingFunc
+		want int
+	}{
+		{"banco responde", func(context.Context) error { return nil }, http.StatusOK},
+		{"banco fora", failingPing, http.StatusServiceUnavailable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			rec := httptest.NewRecorder()
+			newRouter(tt.ping).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", http.NoBody))
+
+			if rec.Code != tt.want {
+				t.Errorf("GET /readyz = %d, quer %d", rec.Code, tt.want)
+			}
+		})
+	}
+}
+
+const testDatabaseURL = "postgres://postgres:5432/app"
+
+// pingFunc é um httpserver.Pinger feito de uma função, no lugar do pool.
+type pingFunc func(context.Context) error
+
+func (f pingFunc) Ping(ctx context.Context) error { return f(ctx) }
+
+func failingPing(context.Context) error { return errors.New("conexão recusada") }
 
 func env(values map[string]string) func(string) string {
 	return func(key string) string { return values[key] }
