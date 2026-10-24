@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/diegodesousas841/go-scaffold-ai-ready/internal/platform/httpserver"
+	"github.com/diegodesousas841/go-scaffold-ai-ready/internal/platform/postgres"
 )
 
 // serviceName identifica o processo nos logs. O `make rename` o substitui.
@@ -23,6 +24,7 @@ const defaultAddr = ":8080"
 type config struct {
 	Addr            string
 	ShutdownTimeout time.Duration
+	DatabaseURL     string
 }
 
 func main() {
@@ -57,7 +59,15 @@ func run(logger *slog.Logger, getenv func(string) string) error {
 		}
 	}()
 
-	srv := httpserver.New(httpserver.Config{Addr: cfg.Addr, ShutdownTimeout: cfg.ShutdownTimeout}, newRouter())
+	// O defer fecha o pool só depois do shutdown do servidor, quando as
+	// requisições em andamento já terminaram de usar o banco.
+	pool, err := postgres.Open(ctx, postgres.Config{URL: cfg.DatabaseURL})
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	srv := httpserver.New(httpserver.Config{Addr: cfg.Addr, ShutdownTimeout: cfg.ShutdownTimeout}, newRouter(pool))
 	logger.Info("servidor HTTP iniciando", "addr", cfg.Addr)
 	if err := srv.Run(ctx); err != nil {
 		return err
@@ -67,7 +77,10 @@ func run(logger *slog.Logger, getenv func(string) string) error {
 }
 
 func loadConfig(getenv func(string) string) (config, error) {
-	cfg := config{Addr: defaultAddr, ShutdownTimeout: httpserver.DefaultShutdownTimeout}
+	cfg := config{Addr: defaultAddr, ShutdownTimeout: httpserver.DefaultShutdownTimeout, DatabaseURL: getenv("DATABASE_URL")}
+	if cfg.DatabaseURL == "" {
+		return config{}, errors.New("DATABASE_URL é obrigatório")
+	}
 	if addr := getenv("HTTP_ADDR"); addr != "" {
 		cfg.Addr = addr
 	}
@@ -85,9 +98,11 @@ func loadConfig(getenv func(string) string) (config, error) {
 }
 
 // newRouter monta as rotas do entrypoint. Cada contexto entra aqui com
-// r.Mount("/<recurso>", <contexto>http.Routes(...)).
-func newRouter() http.Handler {
+// r.Mount("/<recurso>", <contexto>http.Routes(...)). db é o pool do banco,
+// verificado pelo /readyz.
+func newRouter(db httpserver.Pinger) http.Handler {
 	r := httpserver.NewRouter()
 	r.Get("/healthz", httpserver.Health)
+	r.Get("/readyz", httpserver.Ready(db))
 	return r
 }
