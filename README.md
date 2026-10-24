@@ -40,7 +40,7 @@ git commit -am "chore: adapta o template ao projeto"
 git push -u origin chore/bootstrap && gh pr create --base main --fill
 ```
 
-O `make rename` troca o caminho do módulo em todos os arquivos (`go.mod`, `tools/`, `.golangci.yml`, imports) e o nome do projeto em `cmd/app`.
+O `make rename` troca o caminho do módulo em todos os arquivos (`go.mod`, `tools/`, `.golangci.yml`, imports) e o nome do projeto em `cmd/api`.
 
 ## Dia a dia
 
@@ -59,7 +59,7 @@ As regras de trabalho (branches, tamanho de PR, stacks, arquitetura, ferramentas
 .claude/            settings e hooks do Claude Code (travas e formatação)
 .devcontainer/      Dockerfile do ambiente
 .github/            CI, Dependabot e template de PR
-cmd/app/            ponto de entrada e composição (placeholder)
+cmd/api/            entrypoint do servidor HTTP (placeholder); cada entrypoint tem seu cmd/<nome>
 docs/adr/           decisões de arquitetura (ADRs)
 internal/           código da aplicação: <contexto>/{domain,application,infrastructure} e platform/
 tools/              versões fixadas das ferramentas (golangci-lint, govulncheck, dlv; gopls em tools/gopls)

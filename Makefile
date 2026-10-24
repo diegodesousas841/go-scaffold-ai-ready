@@ -45,9 +45,12 @@ shell: ## Abre um shell no container de desenvolvimento
 build: ## Compila todos os pacotes
 	$(RUN) go build ./...
 
+# Entrypoint executado pelo `make run` (diretório em cmd/).
+CMD ?= api
+
 .PHONY: run
-run: ## Executa a aplicação: make run ARGS="..."
-	$(RUN) go run ./cmd/app $(ARGS)
+run: ## Executa um entrypoint: make run CMD=api ARGS="..."
+	$(RUN) go run ./cmd/$(CMD) $(ARGS)
 
 .PHONY: test
 test: ## Roda os testes com detector de race e ordem aleatória
@@ -104,7 +107,7 @@ rename: ## Adapta o template a um projeto novo: make rename MODULE=github.com/or
 	$(RUN) sh -c 'set -e; \
 	  old=$$(sed -n "s/^module //p" go.mod); new="$(MODULE)"; \
 	  git grep -lz -F "$$old" | xargs -0 sed -i "s#$$old#$$new#g"; \
-	  sed -i "s#\"$${old##*/}\"#\"$${new##*/}\"#" cmd/app/main.go; \
+	  sed -i "s#\"$${old##*/}\"#\"$${new##*/}\"#" cmd/api/main.go; \
 	  echo "Módulo: $$old -> $$new"'
 
 .PHONY: repo-setup

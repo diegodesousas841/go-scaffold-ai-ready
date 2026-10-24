@@ -200,7 +200,7 @@ Use sempre os alvos do `Makefile`, nunca o comando equivalente direto. Eles func
 | `make down`               | Para o container (mantém os caches)                                     |
 | `make shell`              | Abre um shell no container (só no host)                                 |
 | `make build`              | Compila todos os pacotes                                                |
-| `make run`                | Executa a aplicação (`make run ARGS="..."`)                             |
+| `make run`                | Executa um entrypoint (`make run CMD=api ARGS="..."`)                   |
 | `make test`               | Roda os testes com `-race -shuffle=on`                                  |
 | `make cover`              | Roda os testes e mostra a cobertura por função                          |
 | `make fmt`                | Formata o código (gofumpt + goimports)                                  |
