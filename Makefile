@@ -135,6 +135,7 @@ rename: ## Adapta o template a um projeto novo: make rename MODULE=github.com/or
 	  old=$$(sed -n "s/^module //p" go.mod); new="$(MODULE)"; \
 	  git grep -lz -F "$$old" | xargs -0 sed -i "s#$$old#$$new#g"; \
 	  sed -i "s#\"$${old##*/}\"#\"$${new##*/}\"#" cmd/*/main.go; \
+	  sed -i "1s|^# $${old##*/}$$|# $${new##*/}|" README.md; \
 	  echo "Módulo: $$old -> $$new"'
 
 .PHONY: repo-setup

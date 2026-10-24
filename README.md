@@ -39,7 +39,7 @@ git commit -am "chore: adapta o template ao projeto"
 git push -u origin chore/bootstrap && gh pr create --base main --fill
 ```
 
-O `make rename` troca o caminho do módulo em todos os arquivos (`go.mod`, `tools/`, `.golangci.yml`, imports) e o nome do projeto em `cmd/api`.
+O `make rename` troca o caminho do módulo em todos os arquivos (`go.mod`, `tools/`, `.golangci.yml`, imports) e o nome do projeto nos `main.go` de `cmd/` e no título do README.
 
 ## Dia a dia
 
