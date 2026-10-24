@@ -99,14 +99,17 @@ cmd/<app>/main.go                                  composição: o único lugar 
 
 | Pacote em        | Pode importar                                                                                                  |
 |------------------|----------------------------------------------------------------------------------------------------------------|
-| `domain`         | só a stdlib                                                                                                    |
-| `application`    | a stdlib e o `domain` do mesmo contexto                                                                        |
+| `domain`         | só a stdlib sem I/O                                                                                            |
+| `application`    | a stdlib sem I/O e o `domain` do mesmo contexto                                                                |
 | `infrastructure` | a stdlib, terceiros, `domain` e `application` do mesmo contexto, `platform` e a `application` de outro contexto |
 | `platform`       | a stdlib e terceiros, nunca um contexto                                                                        |
 | `cmd`            | tudo                                                                                                           |
 
+- Todo pacote pode importar subpacotes da própria camada no mesmo contexto, por exemplo `domain/valor` dentro do `domain`.
+- "Stdlib sem I/O" exclui `database/...`, `net/...`, `os/...` e `syscall`. Quem fala com o mundo externo é a infraestrutura, através das portas.
 - Domínio e aplicação não usam bibliotecas de terceiros. Uma exceção (por exemplo uma lib de UUID) precisa de um PR próprio, com a justificativa.
 - Um contexto não importa outro diretamente. Quando `pedido` precisa de `pagamento`, a aplicação de `pedido` declara uma porta, e a infraestrutura de `pedido` a implementa chamando a `application` de `pagamento`.
+- **Verificação:** o teste em `internal/architecture` aplica esta tabela a todo `.go` do módulo, testes incluídos, e quebra o `make check` ao achar um import proibido. Mudar uma regra é mudar a tabela e o teste (`rules.go`, inclusive a allowlist `allowedThirdParty`) no mesmo PR.
 
 ### Metodologias obrigatórias
 
@@ -203,6 +206,7 @@ Como a `main` não tem proteção no GitHub (repositório privado no plano gratu
 | `gh pr merge`, `gh stack merge`         | Sempre pede confirmação à pessoa                   |
 | `make ...`, `git status/diff/log/branch`, `gh pr view/checks` | Liberado sem confirmação     |
 | Editar um `.go`                         | Formatado na hora pelo hook `format-go.sh`         |
+| Import que quebra as regras de camada   | `make check` falha no teste `internal/architecture` |
 
 - Os hooks precisam de `jq` e Docker no host. Se faltar algum, o hook avisa e não bloqueia.
 - Ao receber um pedido de mudança, o agente cria a branch antes de editar e entrega o trabalho como PR.

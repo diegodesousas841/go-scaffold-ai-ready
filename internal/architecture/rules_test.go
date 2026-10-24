@@ -1,0 +1,157 @@
+package architecture
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+)
+
+const testModule = "example.com/app"
+
+func TestLocate(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		path string
+		want location
+	}{
+		{"internal/pedido/domain", location{context: "pedido", layer: layerDomain}},
+		{"internal/pedido/domain/valor", location{context: "pedido", layer: layerDomain}},
+		{"internal/pedido/application", location{context: "pedido", layer: layerApplication}},
+		{"internal/pedido/infrastructure/http", location{context: "pedido", layer: layerInfrastructure}},
+		{"internal/platform/observability", location{layer: layerPlatform}},
+		{"internal/platform", location{layer: layerPlatform}},
+		{"cmd/app", location{layer: layerCmd}},
+		{"internal/pedido", location{}},
+		{"internal/pedido/outra", location{}},
+		{"internal/architecture", location{}},
+		{"pkg/util", location{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			t.Parallel()
+
+			if got := locate(tt.path); got != tt.want {
+				t.Errorf("locate(%q) = %+v, quer %+v", tt.path, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestViolation(t *testing.T) {
+	t.Parallel()
+
+	const (
+		pedidoDomain    = testModule + "/internal/pedido/domain"
+		pedidoApp       = testModule + "/internal/pedido/application"
+		pedidoInfra     = testModule + "/internal/pedido/infrastructure/http"
+		pagamentoDomain = testModule + "/internal/pagamento/domain"
+		pagamentoApp    = testModule + "/internal/pagamento/application"
+		pagamentoInfra  = testModule + "/internal/pagamento/infrastructure/grpc"
+		platform        = testModule + "/internal/platform/observability"
+		cmd             = testModule + "/cmd/app"
+		thirdParty      = "github.com/terceiro/lib"
+	)
+
+	tests := []struct {
+		name    string
+		from    string
+		imports string
+		allowed bool
+	}{
+		{"domain usa stdlib", "internal/pedido/domain", "errors", true},
+		{"domain não faz I/O de rede", "internal/pedido/domain", "net/http", false},
+		{"domain não usa os", "internal/pedido/domain", "os", false},
+		{"domain usa subpacote do próprio domain", "internal/pedido/domain", pedidoDomain + "/valor", true},
+		{"domain não usa terceiros", "internal/pedido/domain", thirdParty, false},
+		{"domain não usa application", "internal/pedido/domain", pedidoApp, false},
+		{"domain não usa infrastructure", "internal/pedido/domain", pedidoInfra, false},
+		{"domain não usa outro contexto", "internal/pedido/domain", pagamentoDomain, false},
+		{"domain não usa platform", "internal/pedido/domain", platform, false},
+
+		{"application usa stdlib", "internal/pedido/application", "context", true},
+		{"application não acessa banco", "internal/pedido/application", "database/sql", false},
+		{"application não usa syscall", "internal/pedido/application", "syscall", false},
+		{"application usa domain do contexto", "internal/pedido/application", pedidoDomain, true},
+		{"application não usa terceiros", "internal/pedido/application", thirdParty, false},
+		{"application não usa infrastructure", "internal/pedido/application", pedidoInfra, false},
+		{"application não usa platform", "internal/pedido/application", platform, false},
+		{"application não usa outro contexto", "internal/pedido/application", pagamentoApp, false},
+
+		{"infrastructure usa terceiros", "internal/pedido/infrastructure/http", thirdParty, true},
+		{"infrastructure faz I/O", "internal/pedido/infrastructure/http", "net/http", true},
+		{"infrastructure usa domain do contexto", "internal/pedido/infrastructure/http", pedidoDomain, true},
+		{"infrastructure usa application do contexto", "internal/pedido/infrastructure/http", pedidoApp, true},
+		{"infrastructure usa outra tecnologia do contexto", "internal/pedido/infrastructure/http", testModule + "/internal/pedido/infrastructure/postgres", true},
+		{"infrastructure usa platform", "internal/pedido/infrastructure/http", platform, true},
+		{"infrastructure usa application de outro contexto", "internal/pedido/infrastructure/http", pagamentoApp, true},
+		{"infrastructure não usa domain de outro contexto", "internal/pedido/infrastructure/http", pagamentoDomain, false},
+		{"infrastructure não usa infrastructure de outro contexto", "internal/pedido/infrastructure/http", pagamentoInfra, false},
+		{"infrastructure não usa cmd", "internal/pedido/infrastructure/http", cmd, false},
+
+		{"platform usa terceiros", "internal/platform/observability", thirdParty, true},
+		{"platform usa platform", "internal/platform/observability", testModule + "/internal/platform/config", true},
+		{"platform não usa contexto", "internal/platform/observability", pedidoApp, false},
+
+		{"cmd usa tudo", "cmd/app", pedidoInfra, true},
+		{"pacote fora das camadas usa tudo", "internal/architecture", pedidoInfra, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			rule := violation(locate(tt.from), tt.imports, testModule)
+			if allowed := rule == ""; allowed != tt.allowed {
+				t.Errorf("violation(%q, %q) = %q, permitido quer %v", tt.from, tt.imports, rule, tt.allowed)
+			}
+		})
+	}
+}
+
+func TestScan(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeFile(t, root, "go.mod", "module "+testModule+"\n\ngo 1.27\n")
+	writeFile(t, root, "internal/pedido/domain/pedido.go", "package domain\n\nimport \"errors\"\n\nvar _ = errors.New\n")
+	writeFile(t, root, "internal/pedido/application/criar.go",
+		"package application\n\nimport _ \""+testModule+"/internal/pedido/infrastructure/http\"\n")
+	writeFile(t, root, "internal/pedido/application/criar_test.go",
+		"package application_test\n\nimport _ \"github.com/terceiro/mock\"\n")
+	writeFile(t, root, "internal/pedido/infrastructure/http/testdata/x.go",
+		"package x\n\nimport _ \""+testModule+"/cmd/app\"\n")
+
+	got, err := scan(root)
+	if err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+
+	want := []string{
+		"internal/pedido/application/criar.go: importa " + testModule + "/internal/pedido/infrastructure/http (" + ruleApplication + ")",
+		"internal/pedido/application/criar_test.go: importa github.com/terceiro/mock (" + ruleApplication + ")",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("scan() =\n%q\nquer\n%q", got, want)
+	}
+}
+
+func TestScanWithoutGoMod(t *testing.T) {
+	t.Parallel()
+
+	if _, err := scan(t.TempDir()); err == nil {
+		t.Error("scan sem go.mod deveria falhar")
+	}
+}
+
+func writeFile(t *testing.T, root, name, content string) {
+	t.Helper()
+
+	path := filepath.Join(root, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
