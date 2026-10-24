@@ -1,8 +1,93 @@
 // Command api é o entrypoint do servidor HTTP.
 package main
 
-import "fmt"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/diegodesousas841/go-scaffold-ai-ready/internal/platform/httpserver"
+)
+
+// serviceName identifica o processo nos logs. O `make rename` o substitui.
+const serviceName = "go-scaffold-ai-ready"
+
+const defaultAddr = ":8080"
+
+type config struct {
+	Addr            string
+	ShutdownTimeout time.Duration
+}
 
 func main() {
-	fmt.Println("go-scaffold-ai-ready")
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("servico", serviceName, "entrypoint", "api")
+	if err := run(logger, os.Getenv); err != nil {
+		logger.Error("encerrando com erro", "erro", err)
+		os.Exit(1)
+	}
+}
+
+func run(logger *slog.Logger, getenv func(string) string) error {
+	cfg, err := loadConfig(getenv)
+	if err != nil {
+		return err
+	}
+
+	// Depois do primeiro sinal, signal.Stop devolve o comportamento padrão:
+	// um segundo Ctrl+C mata o processo sem esperar o shutdown.
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(signals)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case sig := <-signals:
+			signal.Stop(signals)
+			logger.Info("sinal recebido, iniciando shutdown", "sinal", sig.String(), "prazo", cfg.ShutdownTimeout.String())
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+
+	srv := httpserver.New(httpserver.Config{Addr: cfg.Addr, ShutdownTimeout: cfg.ShutdownTimeout}, newRouter())
+	logger.Info("servidor HTTP iniciando", "addr", cfg.Addr)
+	if err := srv.Run(ctx); err != nil {
+		return err
+	}
+	logger.Info("shutdown concluído")
+	return nil
+}
+
+func loadConfig(getenv func(string) string) (config, error) {
+	cfg := config{Addr: defaultAddr, ShutdownTimeout: httpserver.DefaultShutdownTimeout}
+	if addr := getenv("HTTP_ADDR"); addr != "" {
+		cfg.Addr = addr
+	}
+	if raw := getenv("HTTP_SHUTDOWN_TIMEOUT"); raw != "" {
+		timeout, err := time.ParseDuration(raw)
+		if err != nil {
+			return config{}, fmt.Errorf("HTTP_SHUTDOWN_TIMEOUT inválido: %w", err)
+		}
+		if timeout <= 0 {
+			return config{}, errors.New("HTTP_SHUTDOWN_TIMEOUT precisa ser positivo")
+		}
+		cfg.ShutdownTimeout = timeout
+	}
+	return cfg, nil
+}
+
+// newRouter monta as rotas do entrypoint. Cada contexto entra aqui com
+// r.Mount("/<recurso>", <contexto>http.Routes(...)).
+func newRouter() http.Handler {
+	r := httpserver.NewRouter()
+	r.Get("/healthz", httpserver.Health)
+	return r
 }
