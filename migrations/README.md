@@ -5,7 +5,7 @@ Migrações do banco em SQL puro, aplicadas pelo `cmd/migrate` com o [goose](htt
 ## Comandos
 
 ```sh
-make migrate-new NAME=cria_pedidos   # cria migrations/NNNNN_cria_pedidos.sql
+make migrate-new NAME=create_orders  # cria migrations/NNNNN_create_orders.sql
 make migrate                         # aplica as pendentes
 make migrate-status                  # lista aplicadas e pendentes
 make migrate-down                    # desfaz a última aplicada
