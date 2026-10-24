@@ -81,7 +81,8 @@ internal/<contexto>/domain/                        regras de negócio
 internal/<contexto>/application/                   casos de uso e portas (interfaces)
 internal/<contexto>/infrastructure/<tecnologia>/   http, grpc, worker, postgres, ...
 internal/platform/<recurso>/                       infraestrutura transversal: servidores, logging, tracing, métricas, config
-cmd/<app>/main.go                                  composição: o único lugar que monta tudo
+cmd/<entrypoint>/main.go                           composição de um processo: api, worker, ...
+docs/adr/                                          decisões de arquitetura (ADRs)
 ```
 
 ### Responsabilidades
@@ -101,7 +102,7 @@ cmd/<app>/main.go                                  composição: o único lugar 
 |------------------|----------------------------------------------------------------------------------------------------------------|
 | `domain`         | só a stdlib sem I/O                                                                                            |
 | `application`    | a stdlib sem I/O e o `domain` do mesmo contexto                                                                |
-| `infrastructure` | a stdlib, terceiros, `domain` e `application` do mesmo contexto, `platform` e a `application` de outro contexto |
+| `infrastructure` | a stdlib, terceiros, `domain`, `application` e a própria tecnologia do mesmo contexto, `platform` e a `application` de outro contexto |
 | `platform`       | a stdlib e terceiros, nunca um contexto                                                                        |
 | `cmd`            | tudo                                                                                                           |
 
@@ -109,7 +110,37 @@ cmd/<app>/main.go                                  composição: o único lugar 
 - "Stdlib sem I/O" exclui `database/...`, `net/...`, `os/...` e `syscall`. Quem fala com o mundo externo é a infraestrutura, através das portas.
 - Domínio e aplicação não usam bibliotecas de terceiros. Uma exceção (por exemplo uma lib de UUID) precisa de um PR próprio, com a justificativa.
 - Um contexto não importa outro diretamente. Quando `pedido` precisa de `pagamento`, a aplicação de `pedido` declara uma porta, e a infraestrutura de `pedido` a implementa chamando a `application` de `pagamento`.
+- As tecnologias de infraestrutura são isoladas entre si. `pedido/infrastructure/http` não importa `pedido/infrastructure/worker` nem `pedido/infrastructure/postgres`, e vice-versa: elas só se encontram pela `application`. Subpacotes da mesma tecnologia (`http/dto`) são liberados.
+- Algumas bibliotecas são confinadas à sua tecnologia. O roteador HTTP (`github.com/go-chi/chi/v5`, veja [ADR 0001](docs/adr/0001-roteador-http.md)) só pode ser importado em `internal/*/infrastructure/http`, `internal/platform/httpserver` e `cmd/api`.
 - **Verificação:** o teste em `internal/architecture` aplica esta tabela a todo `.go` do módulo, testes incluídos, e quebra o `make check` ao achar um import proibido. Mudar uma regra é mudar a tabela e o teste (`rules.go`, inclusive a allowlist `allowedThirdParty`) no mesmo PR.
+
+### Entrypoints
+
+A aplicação pode ter mais de um processo, por exemplo um servidor HTTP e um worker que consome uma fila. Cada processo é um **entrypoint** isolado.
+
+- **Um binário por entrypoint**, em `cmd/<entrypoint>/main.go`: `cmd/api` para o servidor HTTP e, quando houver fila, `cmd/worker`. Cada um escala e faz deploy separado.
+- O `main.go` só faz composição: lê a configuração, monta os adaptadores e os casos de uso de que **aquele** processo precisa e roda. Não tem regra de negócio nem handler.
+- Um entrypoint só importa a infraestrutura de entrada que ele serve. O `cmd/worker` não importa `infrastructure/http` nem o roteador, e o `cmd/api` não importa `infrastructure/worker`. Casos de uso e adaptadores de saída podem ser compartilhados entre entrypoints.
+- **Graceful shutdown é obrigatório.** Ao receber SIGINT ou SIGTERM, o processo:
+  1. para de aceitar trabalho novo;
+  2. termina o que está em andamento, dentro de um prazo configurável;
+  3. sai com código 0, ou com código diferente de zero se o prazo estourou.
+- No HTTP, o servidor fica em `internal/platform/httpserver` e cada contexto entrega as suas rotas em `internal/<contexto>/infrastructure/http`. O `cmd/api` as monta com `Mount`. Os handlers são `http.HandlerFunc` e leem parâmetros com `r.PathValue("id")`: só o arquivo que declara as rotas conhece o chi.
+
+```go
+// internal/pedido/infrastructure/http/routes.go
+func Routes(h *Handlers) http.Handler {
+	r := chi.NewRouter()
+	r.Use(autenticado)                   // vale para todo o contexto
+	r.Get("/{id}", h.Buscar)             // id = r.PathValue("id")
+	r.With(auditoria).Post("/", h.Criar) // só nesta rota
+	return r
+}
+
+// cmd/api/main.go
+r := httpserver.NewRouter()               // middlewares globais
+r.Mount("/pedidos", pedidohttp.Routes(h))
+```
 
 ### Metodologias obrigatórias
 
