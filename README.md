@@ -10,7 +10,6 @@ Template para começar projetos Go prontos para desenvolvimento com agentes de I
 - **Travas no Claude Code:**
   - bloqueia commit e push na `main`;
   - nega `go` no host;
-  - pede confirmação antes de qualquer merge;
   - formata cada `.go` editado.
 - **CI no GitHub Actions** com cache da imagem. **Dependabot** para módulos Go, imagem Docker e Actions.
 
