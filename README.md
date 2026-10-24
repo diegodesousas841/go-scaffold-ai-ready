@@ -60,6 +60,7 @@ As regras de trabalho (branches, tamanho de PR, stacks, arquitetura, ferramentas
 .devcontainer/      Dockerfile do ambiente
 .github/            CI, Dependabot e template de PR
 cmd/app/            ponto de entrada e composição (placeholder)
+docs/adr/           decisões de arquitetura (ADRs)
 internal/           código da aplicação: <contexto>/{domain,application,infrastructure} e platform/
 tools/              versões fixadas das ferramentas (golangci-lint, govulncheck, dlv; gopls em tools/gopls)
 AGENTS.md           regras para pessoas e agentes
