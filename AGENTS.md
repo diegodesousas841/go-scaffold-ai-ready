@@ -112,7 +112,7 @@ docs/adr/                                          decisões de arquitetura (ADR
 - Um contexto não importa outro diretamente. Quando `pedido` precisa de `pagamento`, a aplicação de `pedido` declara uma porta, e a infraestrutura de `pedido` a implementa chamando a `application` de `pagamento`.
 - As tecnologias de infraestrutura são isoladas entre si. `pedido/infrastructure/http` não importa `pedido/infrastructure/worker` nem `pedido/infrastructure/postgres`, e vice-versa: elas só se encontram pela `application`. Subpacotes da mesma tecnologia (`http/dto`) são liberados.
 - Algumas bibliotecas são confinadas à sua tecnologia. O roteador HTTP (`github.com/go-chi/chi/v5`, veja [ADR 0001](docs/adr/0001-roteador-http.md)) só pode ser importado em `internal/*/infrastructure/http`, `internal/platform/httpserver` e `cmd/api`.
-- **Verificação:** o teste em `internal/architecture` aplica esta tabela a todo `.go` do módulo, testes incluídos, e quebra o `make check` ao achar um import proibido. Mudar uma regra é mudar a tabela e o teste (`rules.go`, inclusive a allowlist `allowedThirdParty`) no mesmo PR.
+- **Verificação:** o teste em `internal/architecture` aplica esta tabela a todo `.go` do módulo, testes incluídos, e quebra o `make check` ao achar um import proibido. Mudar uma regra é mudar a tabela e o teste (`rules.go`, inclusive `allowedThirdParty` e `restrictedThirdParty`) no mesmo PR.
 
 ### Entrypoints
 
