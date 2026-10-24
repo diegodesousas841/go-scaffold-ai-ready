@@ -34,11 +34,11 @@ image: ## Constrói a imagem do ambiente de desenvolvimento
 	docker compose build
 
 .PHONY: up
-up: ## Deixa o container de desenvolvimento de pé (acelera os comandos)
+up: ## Deixa o container de desenvolvimento e o banco de pé (acelera os comandos)
 	docker compose up -d --wait dev
 
 .PHONY: down
-down: ## Para o container de desenvolvimento (mantém os caches)
+down: ## Para os containers (mantém os caches e os dados do banco)
 	docker compose down
 
 .PHONY: shell
@@ -125,5 +125,5 @@ repo-setup: ## Configura o repo no GitHub: só squash, título do PR, apaga bran
 	  --jq '{allow_squash_merge, allow_merge_commit, allow_rebase_merge, delete_branch_on_merge}'
 
 .PHONY: clean
-clean: ## Remove containers e volumes de cache do ambiente
+clean: ## Remove containers e volumes, inclusive os dados do banco
 	docker compose down --volumes --remove-orphans

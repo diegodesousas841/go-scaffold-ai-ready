@@ -196,8 +196,8 @@ Use sempre os alvos do `Makefile`, nunca o comando equivalente direto. Eles func
 |---------------------------|-------------------------------------------------------------------------|
 | `make help`               | Lista os comandos disponíveis                                           |
 | `make image`              | Constrói a imagem do ambiente                                           |
-| `make up`                 | Deixa o container de pé; os comandos passam a usar `exec` (mais rápido) |
-| `make down`               | Para o container (mantém os caches)                                     |
+| `make up`                 | Deixa o container e o banco de pé; os comandos passam a usar `exec`     |
+| `make down`               | Para os containers (mantém os caches e os dados do banco)               |
 | `make shell`              | Abre um shell no container (só no host)                                 |
 | `make build`              | Compila todos os pacotes                                                |
 | `make run`                | Executa um entrypoint (`make run CMD=api ARGS="..."`)                   |
@@ -214,7 +214,7 @@ Use sempre os alvos do `Makefile`, nunca o comando equivalente direto. Eles func
 | `make rename MODULE=...`  | Adapta o template a um projeto novo (caminho do módulo)                 |
 | `make repo-setup`         | Aplica a política de merge no repo do GitHub (só no host)               |
 | `make check`              | Portão de qualidade: fmt-check, vet, lint, test, vuln                   |
-| `make clean`              | Remove containers e volumes de cache (só no host)                       |
+| `make clean`              | Remove containers e volumes, inclusive os dados do banco (só no host)   |
 
 Se precisar de um comando recorrente que não existe, adicione um alvo ao `Makefile` (com comentário `##`) e a esta tabela no mesmo PR.
 
