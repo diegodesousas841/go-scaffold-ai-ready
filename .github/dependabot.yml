@@ -15,6 +15,13 @@ updates:
     schedule:
       interval: weekly
 
+  # Imagem do postgres no compose.yaml. Uma major nova entra só depois da versão
+  # final: feche PRs para releases candidatas (19rc1-trixie, ...).
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

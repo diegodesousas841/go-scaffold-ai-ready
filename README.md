@@ -45,10 +45,12 @@ O `make rename` troca o caminho do módulo em todos os arquivos (`go.mod`, `tool
 
 ```sh
 make help     # todos os comandos
-make up       # opcional: deixa o container de pé (comandos mais rápidos)
+make up       # opcional: deixa o container e o banco de pé (comandos mais rápidos)
 make test
 make check    # antes de commit/PR
 ```
+
+Todo comando do `make` sobe também o Postgres do compose e espera ele ficar pronto. Dentro do container, `DATABASE_URL` aponta para ele. Os dados ficam no volume `pgdata`, que só o `make clean` apaga.
 
 As regras de trabalho (branches, tamanho de PR, stacks, arquitetura, ferramentas e travas) estão no [`AGENTS.md`](AGENTS.md). Ele é a fonte da verdade para pessoas e agentes.
 
@@ -64,7 +66,7 @@ internal/           código da aplicação: <contexto>/{domain,application,infra
 tools/              versões fixadas das ferramentas (golangci-lint, govulncheck, dlv; gopls em tools/gopls)
 AGENTS.md           regras para pessoas e agentes
 Makefile            todos os comandos
-compose.yaml        serviço `dev`
+compose.yaml        serviços `dev` (ambiente Go) e `postgres` (banco, porta 5432)
 ```
 
 A pasta `internal/` ainda não existe no template. As camadas, as regras de dependência e as metodologias obrigatórias (TDD, Clean Code e SOLID) estão na seção [Arquitetura](AGENTS.md#arquitetura) do `AGENTS.md`.
