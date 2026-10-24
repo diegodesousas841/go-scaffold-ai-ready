@@ -81,7 +81,8 @@ internal/<contexto>/domain/                        regras de negócio
 internal/<contexto>/application/                   casos de uso e portas (interfaces)
 internal/<contexto>/infrastructure/<tecnologia>/   http, grpc, worker, postgres, ...
 internal/platform/<recurso>/                       infraestrutura transversal: servidores, logging, tracing, métricas, config
-cmd/<entrypoint>/main.go                           composição de um processo: api, worker, ...
+cmd/<entrypoint>/main.go                           composição de um processo: api, migrate, worker, ...
+migrations/                                        migrações SQL do banco (goose), embutidas no cmd/migrate
 docs/adr/                                          decisões de arquitetura (ADRs)
 ```
 
@@ -118,7 +119,7 @@ docs/adr/                                          decisões de arquitetura (ADR
 
 A aplicação pode ter mais de um processo, por exemplo um servidor HTTP e um worker que consome uma fila. Cada processo é um **entrypoint** isolado.
 
-- **Um binário por entrypoint**, em `cmd/<entrypoint>/main.go`: `cmd/api` para o servidor HTTP e, quando houver fila, `cmd/worker`. Cada um escala e faz deploy separado.
+- **Um binário por entrypoint**, em `cmd/<entrypoint>/main.go`: `cmd/api` para o servidor HTTP, `cmd/migrate` para as migrações do banco e, quando houver fila, `cmd/worker`. Cada um escala e faz deploy separado. O `cmd/migrate` roda antes dos demais num deploy, e o advisory lock dele impede que duas réplicas migrem juntas.
 - O `main.go` só faz composição: lê a configuração, monta os adaptadores e os casos de uso de que **aquele** processo precisa e roda. Não tem regra de negócio nem handler.
 - Um entrypoint só importa a infraestrutura de entrada que ele serve. O `cmd/worker` não importa `infrastructure/http` nem o roteador, e o `cmd/api` não importa `infrastructure/worker`. Casos de uso e adaptadores de saída podem ser compartilhados entre entrypoints.
 - **Graceful shutdown é obrigatório.** Ao receber SIGINT ou SIGTERM, o processo:
@@ -201,6 +202,10 @@ Use sempre os alvos do `Makefile`, nunca o comando equivalente direto. Eles func
 | `make shell`              | Abre um shell no container (só no host)                                 |
 | `make build`              | Compila todos os pacotes                                                |
 | `make run`                | Executa um entrypoint (`make run CMD=api ARGS="..."`)                   |
+| `make migrate`            | Aplica as migrações pendentes (veja `migrations/README.md`)             |
+| `make migrate-down`       | Desfaz a última migração aplicada                                       |
+| `make migrate-status`     | Lista as migrações aplicadas e pendentes                                |
+| `make migrate-new NAME=x` | Cria a próxima migração, `migrations/NNNNN_x.sql`                       |
 | `make test`               | Roda os testes com `-race -shuffle=on`                                  |
 | `make cover`              | Roda os testes e mostra a cobertura por função                          |
 | `make fmt`                | Formata o código (gofumpt + goimports)                                  |

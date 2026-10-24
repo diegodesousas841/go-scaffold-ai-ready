@@ -27,7 +27,7 @@ endif
 
 .PHONY: help
 help: ## Lista os comandos disponíveis
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-13s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}'
 
 .PHONY: image
 image: ## Constrói a imagem do ambiente de desenvolvimento
@@ -57,6 +57,27 @@ CMD ?= api
 .PHONY: run
 run: ## Executa um entrypoint: make run CMD=api ARGS="..."
 	$(RUN_PORTS) sh -c 'go build -o /tmp/$(CMD) ./cmd/$(CMD) && exec /tmp/$(CMD) $(ARGS)'
+
+# Compila o cmd/migrate e dá `exec` nele, como o `run`: o sinal chega direto e
+# a migração em andamento termina dentro do prazo (MIGRATE_SHUTDOWN_TIMEOUT).
+MIGRATE := sh -c 'go build -o /tmp/migrate ./cmd/migrate && exec /tmp/migrate "$$@"' migrate
+
+.PHONY: migrate
+migrate: ## Aplica as migrações pendentes no banco
+	$(RUN) $(MIGRATE) up
+
+.PHONY: migrate-down
+migrate-down: ## Desfaz a última migração aplicada
+	$(RUN) $(MIGRATE) down
+
+.PHONY: migrate-status
+migrate-status: ## Lista as migrações aplicadas e pendentes
+	$(RUN) $(MIGRATE) status
+
+.PHONY: migrate-new
+migrate-new: ## Cria a próxima migração: make migrate-new NAME=cria_pedidos
+	@test -n "$(NAME)" || { echo "Uso: make migrate-new NAME=<nome_em_snake_case>"; exit 1; }
+	$(RUN) $(MIGRATE) create $(NAME)
 
 .PHONY: test
 test: ## Roda os testes com detector de race e ordem aleatória
@@ -113,7 +134,7 @@ rename: ## Adapta o template a um projeto novo: make rename MODULE=github.com/or
 	$(RUN) sh -c 'set -e; \
 	  old=$$(sed -n "s/^module //p" go.mod); new="$(MODULE)"; \
 	  git grep -lz -F "$$old" | xargs -0 sed -i "s#$$old#$$new#g"; \
-	  sed -i "s#\"$${old##*/}\"#\"$${new##*/}\"#" cmd/api/main.go; \
+	  sed -i "s#\"$${old##*/}\"#\"$${new##*/}\"#" cmd/*/main.go; \
 	  echo "Módulo: $$old -> $$new"'
 
 .PHONY: repo-setup
