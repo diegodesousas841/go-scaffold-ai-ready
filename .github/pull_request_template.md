@@ -11,4 +11,6 @@
 
 ## Por onde revisar
 
+Camada: <!-- domínio | aplicação | infraestrutura | integração (veja Arquitetura no AGENTS.md) -->
+
 <!-- Arquivo ou trecho para começar, quando houver mais de um importante. Em stack, diga qual camada é esta. -->

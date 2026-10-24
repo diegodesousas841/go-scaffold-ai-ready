@@ -46,17 +46,17 @@ Todo PR precisa poder ser revisado por uma pessoa de uma vez, sem pressa e sem p
 
 Uma stack é uma cadeia de PRs pequenos e dependentes: cada camada é revisada sozinha, mas uma se apoia na outra. Use a extensão oficial [`gh stack`](https://docs.github.com/en/pull-requests/how-tos/stacked-pull-requests), que ainda está em preview.
 
-- **Cada camada segue as regras de PR pequeno:** um propósito, até ~400 linhas, `make check` verde *naquela camada*. A ordem vai da base para o topo, por exemplo modelo → repositório → handler.
-- **Nomes:** prefixo normal e um slug comum à tarefa, por exemplo `feat/auth-model`, `feat/auth-api`, `feat/auth-handler`.
+- **Cada camada segue as regras de PR pequeno:** um propósito, até ~400 linhas, `make check` verde *naquela camada*. A ordem vai da base para o topo, seguindo as camadas da [arquitetura](#arquitetura): domínio → aplicação → integração.
+- **Nomes:** prefixo normal e um slug comum à tarefa, por exemplo `feat/auth-domain`, `feat/auth-application`, `feat/auth-integration`.
 - **Merge:** sempre de baixo para cima, feito por uma pessoa (interface do GitHub ou `gh stack merge`). O agente nunca faz merge sem pedido explícito.
 - `git` e `gh` rodam no host, não no container. Em scripts e agentes, defina `GH_STACK_NO_UPDATE_NOTIFIER=1`.
 
 ```sh
 gh extension install github/gh-stack          # uma vez por máquina
 git switch main && git pull
-gh stack init feat/auth-model              # 1ª camada, base main
+gh stack init feat/auth-domain             # 1ª camada, base main
 # ... commits ... make check
-gh stack add -Am "Repositório de usuários" feat/auth-api   # próxima camada, sobre a anterior
+gh stack add -Am "Casos de uso de autenticação" feat/auth-application   # próxima camada, sobre a anterior
 # ... commits ... make check
 gh stack submit --auto --open                 # push + cria/atualiza os PRs encadeados
 gh stack view                                 # estado da stack
@@ -67,6 +67,77 @@ gh stack view                                 # estado da stack
 - **Códigos de saída:**
   - `3` é conflito de rebase: resolva, faça `git add` e rode `gh stack rebase --continue`.
   - `9` significa que as stacks não estão habilitadas no repositório. Nesse caso, não improvise. Avise a pessoa e siga em sequência: abra a primeira camada contra a `main`, espere o merge e só então crie a próxima branch a partir da `main` atualizada.
+
+## Arquitetura
+
+O código se organiza em três camadas lógicas: **domínio**, **aplicação** e **infraestrutura**. As dependências apontam sempre para dentro: a infraestrutura conhece a aplicação, a aplicação conhece o domínio, e o domínio não conhece ninguém.
+
+### Layout
+
+Cada contexto de negócio (`pedido`, `pagamento`, ...) tem as suas três camadas:
+
+```
+internal/<contexto>/domain/                        regras de negócio
+internal/<contexto>/application/                   casos de uso e portas (interfaces)
+internal/<contexto>/infrastructure/<tecnologia>/   http, grpc, worker, postgres, ...
+internal/platform/<recurso>/                       infraestrutura transversal: servidores, logging, tracing, métricas, config
+cmd/<app>/main.go                                  composição: o único lugar que monta tudo
+```
+
+### Responsabilidades
+
+- **Domínio:** entidades, value objects, invariantes, erros e serviços de domínio. Não faz I/O. Relógio, IDs e aleatoriedade chegam como valor ou parâmetro, nunca são lidos de dentro.
+- **Aplicação:** os casos de uso, que orquestram o domínio. Cada caso de uso é um tipo, por exemplo `type CriarPedido struct` com `Execute(ctx, CriarPedidoInput) (CriarPedidoOutput, error)`.
+  - Entrada e saída são DTOs próprios, nunca tipos de HTTP, gRPC ou banco.
+  - A aplicação declara as **portas** de que precisa (repositórios, gateways, publicadores, relógio) como interfaces, no próprio pacote. Em Go, a interface fica com quem a consome.
+- **Infraestrutura:** tudo que fala com algo fora do processo.
+  - Adaptadores de **entrada**: handler HTTP, servidor gRPC e consumer de worker, que convertem o protocolo em DTO e chamam o caso de uso.
+  - Adaptadores de **saída**: banco, filas e clientes de APIs externas, que implementam as portas.
+  - `internal/platform/` guarda o que é compartilhado entre contextos (servidores, observabilidade, config) e não conhece nenhum contexto.
+
+### Regras de dependência
+
+| Pacote em        | Pode importar                                                                                                  |
+|------------------|----------------------------------------------------------------------------------------------------------------|
+| `domain`         | só a stdlib                                                                                                    |
+| `application`    | a stdlib e o `domain` do mesmo contexto                                                                        |
+| `infrastructure` | a stdlib, terceiros, `domain` e `application` do mesmo contexto, `platform` e a `application` de outro contexto |
+| `platform`       | a stdlib e terceiros, nunca um contexto                                                                        |
+| `cmd`            | tudo                                                                                                           |
+
+- Domínio e aplicação não usam bibliotecas de terceiros. Uma exceção (por exemplo uma lib de UUID) precisa de um PR próprio, com a justificativa.
+- Um contexto não importa outro diretamente. Quando `pedido` precisa de `pagamento`, a aplicação de `pedido` declara uma porta, e a infraestrutura de `pedido` a implementa chamando a `application` de `pagamento`.
+
+### Metodologias obrigatórias
+
+- **TDD:** vermelho, verde, refatorar. Nenhum código de produção nasce sem um teste que falhou antes.
+  - O teste e a implementação vão no mesmo commit, já que todo commit precisa de `make check` verde.
+  - Em "Como foi verificado", o PR diz quais testes guiaram a mudança.
+- **Testes por camada:**
+  - domínio: testes unitários puros, sem dublês;
+  - aplicação: as portas são substituídas por fakes escritos à mão no próprio teste, sem framework de mock;
+  - infraestrutura: `httptest` para HTTP e `bufconn` para gRPC. Dependências externas reais (banco, fila) ficam em testes de integração.
+- **Clean Code:**
+  - nomes que revelam a intenção;
+  - funções curtas, com uma responsabilidade;
+  - erros sempre tratados e embrulhados com contexto (`fmt.Errorf("...: %w", err)`);
+  - constantes nomeadas no lugar de números mágicos;
+  - comentário só para explicar o porquê, nunca para repetir o código.
+- **SOLID em Go:**
+  - **S**: um motivo de mudança por tipo e por pacote.
+  - **O**: comportamento novo entra como nova implementação de uma interface, não como mais um `case` num `switch` de tipo.
+  - **L**: toda implementação de uma porta respeita o contrato que a aplicação espera, inclusive os erros.
+  - **I**: interfaces pequenas, declaradas por quem consome, só com os métodos que ele usa.
+  - **D**: camadas internas definem as portas e a infraestrutura as implementa. Dependências entram pelo construtor, sem estado global nem `init()`.
+
+### Uma camada por tarefa
+
+- Cada tarefa, e portanto cada PR, toca **uma camada de um contexto**.
+- A **integração** entre camadas é sempre uma tarefa à parte. Ela contém os adaptadores de infraestrutura que importam `application` ou `domain` (de entrada e de saída) e o wiring em `cmd/`. Se passar de ~400 linhas, divida por adaptador.
+- As portas nascem no PR da aplicação, que fica testável com fakes antes de existir qualquer infraestrutura.
+- Código de infraestrutura que não conhece as camadas (cliente, conexão, servidor em `platform`) é uma tarefa de infraestrutura comum.
+- Uma funcionalidade nova vira uma stack que segue as camadas de dentro para fora, por exemplo `feat/pedido-domain` → `feat/pedido-application` → `feat/pedido-infra` (se houver) → `feat/pedido-integration`.
+- Ao propor a divisão de uma tarefa, o agente diz a camada de cada passo.
 
 ## Ambiente de desenvolvimento
 
