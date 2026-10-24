@@ -74,7 +74,7 @@ O código se organiza em três camadas lógicas: **domínio**, **aplicação** e
 
 ### Layout
 
-Cada contexto de negócio (`pedido`, `pagamento`, ...) tem as suas três camadas:
+Cada contexto de negócio (`order`, `payment`, ...) tem as suas três camadas:
 
 ```
 internal/<contexto>/domain/                        regras de negócio
@@ -89,7 +89,7 @@ docs/adr/                                          decisões de arquitetura (ADR
 ### Responsabilidades
 
 - **Domínio:** entidades, value objects, invariantes, erros e serviços de domínio. Não faz I/O. Relógio, IDs e aleatoriedade chegam como valor ou parâmetro, nunca são lidos de dentro.
-- **Aplicação:** os casos de uso, que orquestram o domínio. Cada caso de uso é um tipo, por exemplo `type CriarPedido struct` com `Execute(ctx, CriarPedidoInput) (CriarPedidoOutput, error)`.
+- **Aplicação:** os casos de uso, que orquestram o domínio. Cada caso de uso é um tipo, por exemplo `type CreateOrder struct` com `Execute(ctx, CreateOrderInput) (CreateOrderOutput, error)`.
   - Entrada e saída são DTOs próprios, nunca tipos de HTTP, gRPC ou banco.
   - A aplicação declara as **portas** de que precisa (repositórios, gateways, publicadores, relógio) como interfaces, no próprio pacote. Em Go, a interface fica com quem a consome.
 - **Infraestrutura:** tudo que fala com algo fora do processo.
@@ -107,11 +107,11 @@ docs/adr/                                          decisões de arquitetura (ADR
 | `platform`       | a stdlib e terceiros, nunca um contexto                                                                        |
 | `cmd`            | tudo                                                                                                           |
 
-- Todo pacote pode importar subpacotes da própria camada no mesmo contexto, por exemplo `domain/valor` dentro do `domain`.
+- Todo pacote pode importar subpacotes da própria camada no mesmo contexto, por exemplo `domain/money` dentro do `domain`.
 - "Stdlib sem I/O" exclui `database/...`, `net/...`, `os/...` e `syscall`. Quem fala com o mundo externo é a infraestrutura, através das portas.
 - Domínio e aplicação não usam bibliotecas de terceiros. Uma exceção (por exemplo uma lib de UUID) precisa de um PR próprio, com a justificativa.
-- Um contexto não importa outro diretamente. Quando `pedido` precisa de `pagamento`, a aplicação de `pedido` declara uma porta, e a infraestrutura de `pedido` a implementa chamando a `application` de `pagamento`.
-- As tecnologias de infraestrutura são isoladas entre si. `pedido/infrastructure/http` não importa `pedido/infrastructure/worker` nem `pedido/infrastructure/postgres`, e vice-versa: elas só se encontram pela `application`. Subpacotes da mesma tecnologia (`http/dto`) são liberados.
+- Um contexto não importa outro diretamente. Quando `order` precisa de `payment`, a aplicação de `order` declara uma porta, e a infraestrutura de `order` a implementa chamando a `application` de `payment`.
+- As tecnologias de infraestrutura são isoladas entre si. `order/infrastructure/http` não importa `order/infrastructure/worker` nem `order/infrastructure/postgres`, e vice-versa: elas só se encontram pela `application`. Subpacotes da mesma tecnologia (`http/dto`) são liberados.
 - Algumas bibliotecas são confinadas à sua tecnologia. O roteador HTTP (`github.com/go-chi/chi/v5`, veja [ADR 0001](docs/adr/0001-roteador-http.md)) só pode ser importado em `internal/*/infrastructure/http`, `internal/platform/httpserver` e `cmd/api`. O driver do Postgres (`github.com/jackc/pgx/v5`, veja [ADR 0002](docs/adr/0002-driver-postgres.md)) só pode ser importado em `internal/*/infrastructure/postgres` e `internal/platform/postgres`: os entrypoints recebem o pool de `postgres.Open` e o repassam sem importar o pgx. O goose (`github.com/pressly/goose/v3`, veja [ADR 0003](docs/adr/0003-migracoes.md)) fica só em `internal/platform/postgres`.
 - **Verificação:** o teste em `internal/architecture` aplica esta tabela a todo `.go` do módulo, testes incluídos, e quebra o `make check` ao achar um import proibido. Mudar uma regra é mudar a tabela e o teste (`rules.go`, inclusive `allowedThirdParty` e `restrictedThirdParty`) no mesmo PR.
 
@@ -129,18 +129,18 @@ A aplicação pode ter mais de um processo, por exemplo um servidor HTTP e um wo
 - No HTTP, o servidor fica em `internal/platform/httpserver` e cada contexto entrega as suas rotas em `internal/<contexto>/infrastructure/http`. O `cmd/api` as monta com `Mount`. Os handlers são `http.HandlerFunc` e leem parâmetros com `r.PathValue("id")`: só o arquivo que declara as rotas conhece o chi.
 
 ```go
-// internal/pedido/infrastructure/http/routes.go
+// internal/order/infrastructure/http/routes.go
 func Routes(h *Handlers) http.Handler {
 	r := chi.NewRouter()
-	r.Use(autenticado)                   // vale para todo o contexto
-	r.Get("/{id}", h.Buscar)             // id = r.PathValue("id")
-	r.With(auditoria).Post("/", h.Criar) // só nesta rota
+	r.Use(authenticated)                 // vale para todo o contexto
+	r.Get("/{id}", h.Get)                // id = r.PathValue("id")
+	r.With(audit).Post("/", h.Create)    // só nesta rota
 	return r
 }
 
 // cmd/api/main.go
-r := httpserver.NewRouter()               // middlewares globais
-r.Mount("/pedidos", pedidohttp.Routes(h))
+r := httpserver.NewRouter()             // middlewares globais
+r.Mount("/orders", orderhttp.Routes(h))
 ```
 
 ### Metodologias obrigatórias
@@ -171,8 +171,20 @@ r.Mount("/pedidos", pedidohttp.Routes(h))
 - A **integração** entre camadas é sempre uma tarefa à parte. Ela contém os adaptadores de infraestrutura que importam `application` ou `domain` (de entrada e de saída) e o wiring em `cmd/`. Se passar de ~400 linhas, divida por adaptador.
 - As portas nascem no PR da aplicação, que fica testável com fakes antes de existir qualquer infraestrutura.
 - Código de infraestrutura que não conhece as camadas (cliente, conexão, servidor em `platform`) é uma tarefa de infraestrutura comum.
-- Uma funcionalidade nova vira uma stack que segue as camadas de dentro para fora, por exemplo `feat/pedido-domain` → `feat/pedido-application` → `feat/pedido-infra` (se houver) → `feat/pedido-integration`.
+- Uma funcionalidade nova vira uma stack que segue as camadas de dentro para fora, por exemplo `feat/order-domain` → `feat/order-application` → `feat/order-infra` (se houver) → `feat/order-integration`.
 - Ao propor a divisão de uma tarefa, o agente diz a camada de cada passo.
+
+## Idioma
+
+- **Em inglês:** tudo que é código.
+  - identificadores (tipos, funções, variáveis, constantes) e nomes de pacote e de arquivo;
+  - rotas HTTP, campos de JSON, tabelas e colunas do banco e nomes de migração;
+  - códigos de erro expostos (`"division_by_zero"`) e nomes de teste.
+- **Em português:** o que é texto para pessoas.
+  - comentários e mensagens de erro e de log;
+  - documentação (README, ADRs, este arquivo);
+  - a descrição de títulos de PR e commits. O tipo do Conventional Commits continua em inglês.
+- A regra vale para o código novo. Traduzir código existente é um PR próprio, de `refactor`.
 
 ## Ambiente de desenvolvimento
 

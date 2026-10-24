@@ -75,7 +75,7 @@ migrate-status: ## Lista as migrações aplicadas e pendentes
 	$(RUN) $(MIGRATE) status
 
 .PHONY: migrate-new
-migrate-new: ## Cria a próxima migração: make migrate-new NAME=cria_pedidos
+migrate-new: ## Cria a próxima migração: make migrate-new NAME=create_orders
 	@test -n "$(NAME)" || { echo "Uso: make migrate-new NAME=<nome_em_snake_case>"; exit 1; }
 	$(RUN) $(MIGRATE) create $(NAME)
 
