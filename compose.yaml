@@ -11,6 +11,10 @@ services:
     working_dir: /workspace
     environment:
       DEV_CONTAINER: "1"
+    # Porta do entrypoint api (HTTP_ADDR padrão :8080). Publicada no `make up`
+    # e no `make run`.
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
     volumes:
       - .:/workspace
       - go-mod-cache:/go/pkg/mod

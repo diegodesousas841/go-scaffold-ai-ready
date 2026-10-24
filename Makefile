@@ -1,12 +1,16 @@
 # Fora do container, os comandos Go rodam no serviço `dev` do compose:
 # via `exec` se ele estiver de pé (`make up`, mais rápido), senão num container
 # descartável. Dentro do container (DEV_CONTAINER=1), rodam direto.
+# RUN_PORTS é o mesmo RUN, mas publicando as portas do compose (para o `make run`).
 ifeq ($(DEV_CONTAINER),1)
 RUN :=
+RUN_PORTS :=
 else ifneq ($(shell docker compose ps --status running -q dev 2>/dev/null),)
 RUN := docker compose exec dev
+RUN_PORTS := $(RUN)
 else
 RUN := docker compose --progress quiet run --rm dev
+RUN_PORTS := docker compose --progress quiet run --rm --service-ports dev
 endif
 
 # Em host Linux, o usuário do container recebe o mesmo UID/GID do host para que
@@ -48,9 +52,11 @@ build: ## Compila todos os pacotes
 # Entrypoint executado pelo `make run` (diretório em cmd/).
 CMD ?= api
 
+# Compila e dá `exec` no binário, em vez de `go run`: assim SIGINT/SIGTERM
+# chegam direto à aplicação e o graceful shutdown pode ser exercitado.
 .PHONY: run
 run: ## Executa um entrypoint: make run CMD=api ARGS="..."
-	$(RUN) go run ./cmd/$(CMD) $(ARGS)
+	$(RUN_PORTS) sh -c 'go build -o /tmp/$(CMD) ./cmd/$(CMD) && exec /tmp/$(CMD) $(ARGS)'
 
 .PHONY: test
 test: ## Roda os testes com detector de race e ordem aleatória
