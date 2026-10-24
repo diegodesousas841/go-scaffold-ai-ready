@@ -56,6 +56,7 @@ func TestViolation(t *testing.T) {
 		cmd             = testModule + "/cmd/app"
 		thirdParty      = "github.com/terceiro/lib"
 		chi             = "github.com/go-chi/chi/v5"
+		pgx             = "github.com/jackc/pgx/v5"
 	)
 
 	tests := []struct {
@@ -110,6 +111,14 @@ func TestViolation(t *testing.T) {
 		{"chi proibido em outro platform", "internal/platform/observability", chi + "/middleware", false},
 		{"chi proibido no cmd/worker", "cmd/worker", chi, false},
 		{"chi proibido fora das camadas", "internal/architecture", chi, false},
+
+		{"pgx liberado na infrastructure postgres", "internal/pedido/infrastructure/postgres", pgx, true},
+		{"pgxpool liberado no platform/postgres", "internal/platform/postgres", pgx + "/pgxpool", true},
+		{"pgx liberado em subpacote do platform/postgres", "internal/platform/postgres/postgrestest", pgx, true},
+		{"pgx proibido na infrastructure http", "internal/pedido/infrastructure/http", pgx, false},
+		{"pgx proibido em outro platform", "internal/platform/httpserver", pgx, false},
+		{"pgx proibido no cmd/api", "cmd/api", pgx + "/pgxpool", false},
+		{"pgx proibido no cmd/worker", "cmd/worker", pgx, false},
 		{"pacote fora das camadas usa tudo", "internal/architecture", pedidoInfra, true},
 	}
 	for _, tt := range tests {
