@@ -48,6 +48,7 @@ make help     # todos os comandos
 make up       # opcional: deixa o container e o banco de pé (comandos mais rápidos)
 make test
 make check    # antes de commit/PR
+make migrate  # aplica as migrações de migrations/ no banco local
 ```
 
 Todo comando do `make` sobe também o Postgres do compose e espera ele ficar pronto. Dentro do container, `DATABASE_URL` aponta para ele. Os dados ficam no volume `pgdata`, que só o `make clean` apaga.
@@ -61,8 +62,10 @@ As regras de trabalho (branches, tamanho de PR, stacks, arquitetura, ferramentas
 .devcontainer/      Dockerfile do ambiente
 .github/            CI, Dependabot e template de PR
 cmd/api/            entrypoint do servidor HTTP (placeholder); cada entrypoint tem seu cmd/<nome>
+cmd/migrate/        entrypoint das migrações do banco (up, down, status, create)
 docs/adr/           decisões de arquitetura (ADRs)
 internal/           código da aplicação: <contexto>/{domain,application,infrastructure} e platform/
+migrations/         migrações SQL versionadas (convenções no README da pasta)
 tools/              versões fixadas das ferramentas (golangci-lint, govulncheck, dlv; gopls em tools/gopls)
 AGENTS.md           regras para pessoas e agentes
 Makefile            todos os comandos
