@@ -16,6 +16,8 @@ const waitTimeout = 5 * time.Second
 func TestOpenConnectsToDatabase(t *testing.T) {
 	t.Parallel()
 
+	// O tipo explícito garante que quem recebe o pool o nomeia sem importar o pgx.
+	var pool *postgres.Pool
 	pool, err := postgres.Open(t.Context(), postgres.Config{URL: postgrestest.URL(t)})
 	if err != nil {
 		t.Fatalf("Open: %v", err)

@@ -14,6 +14,10 @@ import (
 // DefaultConnectTimeout é o prazo para o banco responder à primeira conexão.
 const DefaultConnectTimeout = 5 * time.Second
 
+// Pool é o pool de conexões do pgx. O alias deixa o cmd e o bootstrap
+// nomearem o tipo sem importar o pgx, que fica confinado aos adaptadores.
+type Pool = pgxpool.Pool
+
 // Config configura o pool. Campos zerados usam os padrões. Ajustes do pool
 // (pool_max_conns, pool_max_conn_lifetime, ...) vão como parâmetros na URL.
 type Config struct {
@@ -23,7 +27,7 @@ type Config struct {
 
 // Open cria o pool e confirma que o banco responde dentro do prazo, para que o
 // processo falhe no início em vez de na primeira requisição.
-func Open(ctx context.Context, cfg Config) (*pgxpool.Pool, error) {
+func Open(ctx context.Context, cfg Config) (*Pool, error) {
 	timeout := cfg.ConnectTimeout
 	if timeout <= 0 {
 		timeout = DefaultConnectTimeout
