@@ -74,12 +74,13 @@ O código se organiza em três camadas lógicas: **domínio**, **aplicação** e
 
 ### Layout
 
-Cada contexto de negócio (`order`, `payment`, ...) tem as suas três camadas:
+Cada contexto de negócio (`order`, `payment`, ...) tem as suas três camadas, mais o bootstrap que as compõe para cada entrypoint:
 
 ```
 internal/<contexto>/domain/                        regras de negócio
 internal/<contexto>/application/                   casos de uso e portas (interfaces)
 internal/<contexto>/infrastructure/<tecnologia>/   http, grpc, worker, postgres, ...
+internal/<contexto>/bootstrap/<entrypoint>/        composição do contexto para um entrypoint: api, worker, ...
 internal/platform/<recurso>/                       infraestrutura transversal: servidores, logging, tracing, métricas, config
 cmd/<entrypoint>/main.go                           composição de um processo: api, migrate, worker, ...
 migrations/                                        migrações SQL do banco (goose), embutidas no cmd/migrate
@@ -96,6 +97,7 @@ docs/adr/                                          decisões de arquitetura (ADR
   - Adaptadores de **entrada**: handler HTTP, servidor gRPC e consumer de worker, que convertem o protocolo em DTO e chamam o caso de uso.
   - Adaptadores de **saída**: banco, filas e clientes de APIs externas, que implementam as portas.
   - `internal/platform/` guarda o que é compartilhado entre contextos (servidores, observabilidade, config) e não conhece nenhum contexto.
+- **Bootstrap:** a composição do contexto para **um** entrypoint (veja [ADR 0004](docs/adr/0004-bootstrap-por-contexto.md)). Recebe os recursos compartilhados do processo (logger, pool do banco), monta repositórios, casos de uso e adaptadores de entrada, e devolve o que o entrypoint vai servir. Não tem regra de negócio nem handler.
 
 ### Regras de dependência
 
@@ -104,13 +106,15 @@ docs/adr/                                          decisões de arquitetura (ADR
 | `domain`         | só a stdlib sem I/O                                                                                            |
 | `application`    | a stdlib sem I/O e o `domain` do mesmo contexto                                                                |
 | `infrastructure` | a stdlib, terceiros, `domain`, `application` e a própria tecnologia do mesmo contexto, `platform` e a `application` de outro contexto |
+| `bootstrap`      | a stdlib, terceiros, `domain`, `application` e qualquer `infrastructure` do mesmo contexto, e `platform`       |
 | `platform`       | a stdlib e terceiros, nunca um contexto                                                                        |
-| `cmd`            | tudo                                                                                                           |
+| `cmd`            | tudo, menos o `bootstrap` de outro entrypoint                                                                  |
 
 - Todo pacote pode importar subpacotes da própria camada no mesmo contexto, por exemplo `domain/money` dentro do `domain`.
 - "Stdlib sem I/O" exclui `database/...`, `net/...`, `os/...` e `syscall`. Quem fala com o mundo externo é a infraestrutura, através das portas.
 - Domínio e aplicação não usam bibliotecas de terceiros. Uma exceção (por exemplo uma lib de UUID) precisa de um PR próprio, com a justificativa.
 - Um contexto não importa outro diretamente. Quando `order` precisa de `payment`, a aplicação de `order` declara uma porta, e a infraestrutura de `order` a implementa chamando a `application` de `payment`.
+- `internal/<contexto>/bootstrap/<entrypoint>` só é importado por `cmd/<entrypoint>`, para que um entrypoint não carregue a infraestrutura de entrada de outro. O bootstrap é o único pacote de um contexto que junta mais de uma tecnologia.
 - As tecnologias de infraestrutura são isoladas entre si. `order/infrastructure/http` não importa `order/infrastructure/worker` nem `order/infrastructure/postgres`, e vice-versa: elas só se encontram pela `application`. Subpacotes da mesma tecnologia (`http/dto`) são liberados.
 - Algumas bibliotecas são confinadas à sua tecnologia. O roteador HTTP (`github.com/go-chi/chi/v5`, veja [ADR 0001](docs/adr/0001-roteador-http.md)) só pode ser importado em `internal/*/infrastructure/http`, `internal/platform/httpserver` e `cmd/api`. O driver do Postgres (`github.com/jackc/pgx/v5`, veja [ADR 0002](docs/adr/0002-driver-postgres.md)) só pode ser importado em `internal/*/infrastructure/postgres` e `internal/platform/postgres`: os entrypoints recebem o pool de `postgres.Open` e o repassam sem importar o pgx. O goose (`github.com/pressly/goose/v3`, veja [ADR 0003](docs/adr/0003-migracoes.md)) fica só em `internal/platform/postgres`.
 - **Verificação:** o teste em `internal/architecture` aplica esta tabela a todo `.go` do módulo, testes incluídos, e quebra o `make check` ao achar um import proibido. Mudar uma regra é mudar a tabela e o teste (`rules.go`, inclusive `allowedThirdParty` e `restrictedThirdParty`) no mesmo PR.
@@ -120,16 +124,21 @@ docs/adr/                                          decisões de arquitetura (ADR
 A aplicação pode ter mais de um processo, por exemplo um servidor HTTP e um worker que consome uma fila. Cada processo é um **entrypoint** isolado.
 
 - **Um binário por entrypoint**, em `cmd/<entrypoint>/main.go`: `cmd/api` para o servidor HTTP, `cmd/migrate` para as migrações do banco e, quando houver fila, `cmd/worker`. Cada um escala e faz deploy separado. O `cmd/migrate` roda antes dos demais num deploy, e o advisory lock dele impede que duas réplicas migrem juntas.
-- O `main.go` só faz composição: lê a configuração, monta os adaptadores e os casos de uso de que **aquele** processo precisa e roda. Não tem regra de negócio nem handler.
+- O `main.go` só faz composição: lê a configuração do processo, abre os recursos compartilhados (banco, servidor), chama o bootstrap de cada contexto que **aquele** processo serve e roda. Não tem regra de negócio nem handler, e um contexto novo custa um import e uma linha.
+- Só o `cmd` conhece mais de um contexto. Quando o bootstrap de `order` precisa de algo de `payment`, o `cmd` o obtém do bootstrap de `payment` e o passa explicitamente.
 - Um entrypoint só importa a infraestrutura de entrada que ele serve. O `cmd/worker` não importa `infrastructure/http` nem o roteador, e o `cmd/api` não importa `infrastructure/worker`. Casos de uso e adaptadores de saída podem ser compartilhados entre entrypoints.
 - **Graceful shutdown é obrigatório.** Ao receber SIGINT ou SIGTERM, o processo:
   1. para de aceitar trabalho novo;
   2. termina o que está em andamento, dentro de um prazo configurável;
   3. sai com código 0, ou com código diferente de zero se o prazo estourou.
-- No HTTP, o servidor fica em `internal/platform/httpserver` e cada contexto entrega as suas rotas em `internal/<contexto>/infrastructure/http`. O `cmd/api` as monta com `Mount`. Os handlers são `http.HandlerFunc` e leem parâmetros com `r.PathValue("id")`: só o arquivo que declara as rotas conhece o chi.
+- No HTTP, o servidor fica em `internal/platform/httpserver` e cada contexto declara as suas rotas em `internal/<contexto>/infrastructure/http`. O `internal/<contexto>/bootstrap/api` as entrega, e o `cmd/api` as monta com `Mount`.
+- O prefixo em que o contexto é montado (`/orders`) fica ao lado das rotas, na constante `Prefix` do mesmo arquivo que declara `Routes`. Assim, o caminho completo de uma rota se lê num arquivo só. O bootstrap repassa `<contexto>http.Prefix` e não escreve caminhos.
+- Os handlers são `http.HandlerFunc` e leem parâmetros com `r.PathValue("id")`: só o arquivo que declara as rotas conhece o chi.
 
 ```go
 // internal/order/infrastructure/http/routes.go
+const Prefix = "/orders"               // onde o cmd/api monta estas rotas
+
 func Routes(h *Handlers) http.Handler {
 	r := chi.NewRouter()
 	r.Use(authenticated)                 // vale para todo o contexto
@@ -138,9 +147,17 @@ func Routes(h *Handlers) http.Handler {
 	return r
 }
 
+// internal/order/bootstrap/api/api.go
+func Module(d app.Deps) httpserver.Module {
+	h := orderhttp.NewHandlers(application.NewCreateOrder(orderpg.NewOrders(d.DB)))
+	return httpserver.Module{Prefix: orderhttp.Prefix, Handler: orderhttp.Routes(h)}
+}
+
 // cmd/api/main.go
 r := httpserver.NewRouter()             // middlewares globais
-r.Mount("/orders", orderhttp.Routes(h))
+for _, m := range []httpserver.Module{orderapi.Module(deps), paymentapi.Module(deps)} {
+	r.Mount(m.Prefix, m.Handler)
+}
 ```
 
 ### Metodologias obrigatórias
@@ -168,7 +185,7 @@ r.Mount("/orders", orderhttp.Routes(h))
 ### Uma camada por tarefa
 
 - Cada tarefa, e portanto cada PR, toca **uma camada de um contexto**.
-- A **integração** entre camadas é sempre uma tarefa à parte. Ela contém os adaptadores de infraestrutura que importam `application` ou `domain` (de entrada e de saída) e o wiring em `cmd/`. Se passar de ~400 linhas, divida por adaptador.
+- A **integração** entre camadas é sempre uma tarefa à parte. Ela contém os adaptadores de infraestrutura que importam `application` ou `domain` (de entrada e de saída), o `bootstrap` do contexto e a linha que o liga em `cmd/`. Se passar de ~400 linhas, divida por adaptador.
 - As portas nascem no PR da aplicação, que fica testável com fakes antes de existir qualquer infraestrutura.
 - Código de infraestrutura que não conhece as camadas (cliente, conexão, servidor em `platform`) é uma tarefa de infraestrutura comum.
 - Uma funcionalidade nova vira uma stack que segue as camadas de dentro para fora, por exemplo `feat/order-domain` → `feat/order-application` → `feat/order-infra` (se houver) → `feat/order-integration`.

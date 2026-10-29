@@ -24,13 +24,15 @@ const (
 	layerDomain
 	layerApplication
 	layerInfrastructure
+	layerBootstrap
 	layerPlatform
 	layerCmd
 )
 
 // location diz a que camada (e, se for o caso, a que contexto) pertence um
 // pacote do módulo. tech é a tecnologia em infrastructure/<tech>, o recurso em
-// platform/<recurso> ou o entrypoint em cmd/<entrypoint>.
+// platform/<recurso> ou o entrypoint em bootstrap/<entrypoint> e
+// cmd/<entrypoint>.
 type location struct {
 	context string
 	layer   layer
@@ -41,6 +43,8 @@ const (
 	ruleDomain         = "domain só importa a stdlib sem I/O e o próprio domain"
 	ruleApplication    = "application só importa a stdlib sem I/O e o domain do mesmo contexto"
 	ruleInfrastructure = "infrastructure não importa outra tecnologia, domain nem infrastructure de outro contexto, nem cmd"
+	ruleBootstrap      = "bootstrap não importa outro contexto nem cmd"
+	ruleBootstrapUse   = "bootstrap/<entrypoint> só é importado por cmd/<entrypoint>"
 	rulePlatform       = "platform não importa nenhum contexto nem cmd"
 )
 
@@ -88,13 +92,14 @@ func locate(pkg string) location {
 		"domain":         layerDomain,
 		"application":    layerApplication,
 		"infrastructure": layerInfrastructure,
+		"bootstrap":      layerBootstrap,
 	}
 	l, ok := layers[parts[2]]
 	if !ok {
 		return location{}
 	}
 	loc := location{context: parts[1], layer: l}
-	if l == layerInfrastructure {
+	if l == layerInfrastructure || l == layerBootstrap {
 		loc.tech = segment(parts, 3)
 	}
 	return loc
@@ -112,11 +117,14 @@ func violation(from location, importPath, module string) string {
 	if rule := restrictedViolation(from, importPath); rule != "" {
 		return rule
 	}
+	rel, internal := strings.CutPrefix(importPath, module+"/")
+	if internal && !mayUseBootstrap(from, locate(rel)) {
+		return ruleBootstrapUse
+	}
 	if from.layer == layerNone || from.layer == layerCmd {
 		return ""
 	}
 
-	rel, internal := strings.CutPrefix(importPath, module+"/")
 	switch {
 	case internal:
 		return internalViolation(from, locate(rel))
@@ -151,6 +159,11 @@ func internalViolation(from, to location) string {
 			return ruleInfrastructure
 		}
 		return ""
+	case layerBootstrap:
+		if to.layer == layerCmd || (to.context != "" && !sameContext) {
+			return ruleBootstrap
+		}
+		return ""
 	case layerPlatform:
 		if to.context != "" || to.layer == layerCmd {
 			return rulePlatform
@@ -158,6 +171,22 @@ func internalViolation(from, to location) string {
 		return ""
 	default:
 		return ""
+	}
+}
+
+// mayUseBootstrap diz se from pode importar to quando to é um bootstrap. Só o
+// entrypoint de mesmo nome (e o próprio pacote, nos testes) o importa, para que
+// um entrypoint não carregue a infraestrutura de entrada de outro.
+func mayUseBootstrap(from, to location) bool {
+	switch {
+	case to.layer != layerBootstrap, from.layer == layerNone:
+		return true
+	case from.layer == layerCmd:
+		return from.tech == to.tech
+	case from.layer == layerBootstrap:
+		return from.context == to.context && from.tech == to.tech
+	default:
+		return false
 	}
 }
 
