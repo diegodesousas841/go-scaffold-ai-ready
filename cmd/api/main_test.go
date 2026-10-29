@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/diegodesousas841/go-scaffold-ai-ready/internal/platform/httpserver"
 )
 
 func TestLoadConfigUsesDefaults(t *testing.T) {
@@ -89,6 +91,20 @@ func TestRouterServesReady(t *testing.T) {
 				t.Errorf("GET /readyz = %d, quer %d", rec.Code, tt.want)
 			}
 		})
+	}
+}
+
+func TestRouterMountsModules(t *testing.T) {
+	t.Parallel()
+
+	fake := httpserver.Module{Prefix: "/fake", Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusTeapot)
+	})}
+	rec := httptest.NewRecorder()
+	newRouter(pingFunc(failingPing), fake).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/fake/42", http.NoBody))
+
+	if rec.Code != http.StatusTeapot {
+		t.Errorf("GET /fake/42 = %d, quer o handler do módulo (418)", rec.Code)
 	}
 }
 

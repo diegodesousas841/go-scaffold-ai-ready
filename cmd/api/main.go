@@ -97,12 +97,14 @@ func loadConfig(getenv func(string) string) (config, error) {
 	return cfg, nil
 }
 
-// newRouter monta as rotas do entrypoint. Cada contexto entra aqui com
-// r.Mount("/<recurso>", <contexto>http.Routes(...)). db é o pool do banco,
-// verificado pelo /readyz.
-func newRouter(db httpserver.Pinger) http.Handler {
+// newRouter monta as rotas do entrypoint. Cada contexto entra como um módulo,
+// vindo de internal/<contexto>/bootstrap/api: newRouter(pool,
+// <contexto>api.Module(deps)), com deps := app.Deps{...} (veja ADR 0004). db é
+// o pool do banco, verificado pelo /readyz.
+func newRouter(db httpserver.Pinger, modules ...httpserver.Module) http.Handler {
 	r := httpserver.NewRouter()
 	r.Get("/healthz", httpserver.Health)
 	r.Get("/readyz", httpserver.Ready(db))
+	httpserver.Mount(r, modules...)
 	return r
 }
