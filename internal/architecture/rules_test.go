@@ -22,6 +22,8 @@ func TestLocate(t *testing.T) {
 		{"internal/pedido/infrastructure/http", location{context: "pedido", layer: layerInfrastructure, tech: "http"}},
 		{"internal/pedido/infrastructure/http/dto", location{context: "pedido", layer: layerInfrastructure, tech: "http"}},
 		{"internal/pedido/infrastructure", location{context: "pedido", layer: layerInfrastructure}},
+		{"internal/pedido/bootstrap/api", location{context: "pedido", layer: layerBootstrap, tech: "api"}},
+		{"internal/pedido/bootstrap", location{context: "pedido", layer: layerBootstrap}},
 		{"internal/platform/observability", location{layer: layerPlatform, tech: "observability"}},
 		{"internal/platform", location{layer: layerPlatform}},
 		{"cmd/app", location{layer: layerCmd, tech: "app"}},
@@ -52,6 +54,8 @@ func TestViolation(t *testing.T) {
 		pagamentoDomain = testModule + "/internal/pagamento/domain"
 		pagamentoApp    = testModule + "/internal/pagamento/application"
 		pagamentoInfra  = testModule + "/internal/pagamento/infrastructure/grpc"
+		pedidoBootstrap = testModule + "/internal/pedido/bootstrap/api"
+		pagamentoBoot   = testModule + "/internal/pagamento/bootstrap/api"
 		platform        = testModule + "/internal/platform/observability"
 		cmd             = testModule + "/cmd/app"
 		thirdParty      = "github.com/terceiro/lib"
@@ -102,7 +106,27 @@ func TestViolation(t *testing.T) {
 		{"platform usa platform", "internal/platform/observability", testModule + "/internal/platform/config", true},
 		{"platform não usa contexto", "internal/platform/observability", pedidoApp, false},
 
+		{"bootstrap usa domain do contexto", "internal/pedido/bootstrap/api", pedidoDomain, true},
+		{"bootstrap usa application do contexto", "internal/pedido/bootstrap/api", pedidoApp, true},
+		{"bootstrap usa infrastructure do contexto", "internal/pedido/bootstrap/api", pedidoInfra, true},
+		{"bootstrap usa várias tecnologias do contexto", "internal/pedido/bootstrap/api", testModule + "/internal/pedido/infrastructure/postgres", true},
+		{"bootstrap usa platform", "internal/pedido/bootstrap/api", platform, true},
+		{"bootstrap usa stdlib com I/O", "internal/pedido/bootstrap/api", "net/http", true},
+		{"bootstrap usa terceiros", "internal/pedido/bootstrap/api", thirdParty, true},
+		{"teste do bootstrap usa o próprio pacote", "internal/pedido/bootstrap/api", pedidoBootstrap, true},
+		{"bootstrap não usa outro contexto", "internal/pedido/bootstrap/api", pagamentoApp, false},
+		{"bootstrap não usa domain de outro contexto", "internal/pedido/bootstrap/api", pagamentoDomain, false},
+		{"bootstrap não usa bootstrap de outro contexto", "internal/pedido/bootstrap/api", pagamentoBoot, false},
+		{"bootstrap não usa bootstrap de outro entrypoint", "internal/pedido/bootstrap/worker", pedidoBootstrap, false},
+		{"bootstrap não usa cmd", "internal/pedido/bootstrap/api", cmd, false},
+		{"domain não usa bootstrap", "internal/pedido/domain", pedidoBootstrap, false},
+		{"application não usa bootstrap", "internal/pedido/application", pedidoBootstrap, false},
+		{"infrastructure não usa bootstrap", "internal/pedido/infrastructure/http", pedidoBootstrap, false},
+		{"platform não usa bootstrap", "internal/platform/observability", pedidoBootstrap, false},
+
 		{"cmd usa tudo", "cmd/app", pedidoInfra, true},
+		{"cmd usa o bootstrap do próprio entrypoint", "cmd/api", pedidoBootstrap, true},
+		{"cmd não usa o bootstrap de outro entrypoint", "cmd/worker", pedidoBootstrap, false},
 
 		{"chi liberado na infrastructure http", "internal/pedido/infrastructure/http", chi, true},
 		{"chi/middleware liberado na infrastructure http", "internal/pedido/infrastructure/http/rotas", chi + "/middleware", true},
@@ -111,6 +135,7 @@ func TestViolation(t *testing.T) {
 		{"chi proibido no worker", "internal/pedido/infrastructure/worker", chi, false},
 		{"chi proibido em outro platform", "internal/platform/observability", chi + "/middleware", false},
 		{"chi proibido no cmd/worker", "cmd/worker", chi, false},
+		{"chi proibido no bootstrap", "internal/pedido/bootstrap/api", chi, false},
 		{"chi proibido fora das camadas", "internal/architecture", chi, false},
 
 		{"pgx liberado na infrastructure postgres", "internal/pedido/infrastructure/postgres", pgx, true},
@@ -120,6 +145,7 @@ func TestViolation(t *testing.T) {
 		{"pgx proibido em outro platform", "internal/platform/httpserver", pgx, false},
 		{"pgx proibido no cmd/api", "cmd/api", pgx + "/pgxpool", false},
 		{"pgx proibido no cmd/worker", "cmd/worker", pgx, false},
+		{"pgx proibido no bootstrap", "internal/pedido/bootstrap/api", pgx + "/pgxpool", false},
 
 		{"goose liberado no platform/postgres", "internal/platform/postgres/migrate", goose, true},
 		{"goose/lock liberado no platform/postgres", "internal/platform/postgres/migrate", goose + "/lock", true},
